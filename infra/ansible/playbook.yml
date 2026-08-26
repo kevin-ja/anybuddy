@@ -23,6 +23,16 @@
   hosts: anybuddy-app
   gather_facts: true
 
+  # Ansible resuelve las vars al usarlas, no al definirlas. Por eso gb_libres
+  # no es una foto: cada vez que se lee devuelve los GB del ULTIMO `df` que se
+  # haya registrado en `disco`. Asi la misma expresion sirve antes y despues de
+  # limpiar, sin duplicarla ni inventar dos nombres.
+  # Se pide en bytes y se divide aca porque `df -BG` REDONDEA HACIA ARRIBA:
+  # 4.3 GB libres los reportaria como 5, y en un umbral de seguridad quedarse
+  # corto por exceso de optimismo es justo el fallo que se quiere evitar.
+  vars:
+    gb_libres: "{{ (disco.stdout_lines[-1] | trim | int // 1073741824) | int }}"
+
   tasks:
     # ========================= COMPROBAR =========================
 
@@ -199,6 +209,50 @@
 
     # ====================== CREACIÓN DE CONTENEDORES ========================
 
+    # Docker no borra nada por su cuenta: cada deploy deja la imagen anterior
+    # ocupando disco. Con 20 GB de volumen y una api de 3 GB comprimidos (lleva
+    # el stack CUDA entero), el margen se agota en pocos despliegues.
+    #
+    # Y cuando se agota no falla al empezar, que seria comodo: falla a mitad de
+    # "Extracting" con un `no space left on device` que no nombra el disco por
+    # ningun lado. Medirlo antes cuesta un segundo y ahorra esa investigacion.
+    - name: Medir el disco antes de bajar las imagenes
+      ansible.builtin.command:
+        cmd: df --output=avail -B1 /
+      register: disco
+      changed_when: false
+      tags: [app]
+
+    # Red de seguridad, no la limpieza normal: esa va despues del `up -d`. Si
+    # esto salta es que alguien dejo la caja sucia, o que el volumen se quedo
+    # corto de verdad.
+    - name: Liberar imagenes huerfanas si el margen es corto
+      ansible.builtin.command:
+        cmd: docker image prune -f
+      when: gb_libres | int < min_gb_libres | int
+      changed_when: true
+      tags: [app]
+
+    - name: Volver a medir despues de limpiar
+      ansible.builtin.command:
+        cmd: df --output=avail -B1 /
+      register: disco
+      changed_when: false
+      tags: [app]
+
+    - name: Parar si la imagen nueva no va a entrar
+      ansible.builtin.assert:
+        that:
+          - gb_libres | int >= min_gb_libres | int
+        fail_msg: >-
+          Quedan {{ gb_libres }} GB libres y hacen falta {{ min_gb_libres }}.
+          Se para aqui a proposito: tirar del pull reventaria a mitad de la
+          extraccion con un error que no dice que el problema es el disco.
+          Para ver que ocupa: `sudo docker system df` por SSM. Si esto se
+          repite, el arreglo no es limpiar mas seguido sino agrandar el volumen
+          o adelgazar la imagen de api, que arrastra CUDA en una caja sin GPU.
+      tags: [app]
+
     - name: Descargar las imagenes del ECR
       ansible.builtin.command:
         cmd: docker compose -f {{ app_dir }}/docker-compose.prod.yml pull
@@ -210,6 +264,21 @@
       ansible.builtin.command:
         cmd: docker compose -f {{ app_dir }}/docker-compose.prod.yml up -d
       register: compose_up
+      changed_when: true
+      tags: [app]
+
+    # Esta es la limpieza de verdad, la que evita que el disco se llene solo.
+    #
+    # El pull le quita el tag :latest a la imagen anterior y se lo da a la
+    # nueva, asi que la vieja queda como <none> y ya no la usa nadie. Pero
+    # docker la conserva para siempre: sin este prune, cada deploy suma una
+    # copia muerta de varios GB hasta que el siguiente no entra.
+    #
+    # Va DESPUES del `up -d` a proposito: hasta que los contenedores no pasan a
+    # la imagen nueva, la vieja sigue en uso y docker no la tocaria.
+    - name: Borrar las imagenes que quedaron sin uso
+      ansible.builtin.command:
+        cmd: docker image prune -f
       changed_when: true
       tags: [app]
 

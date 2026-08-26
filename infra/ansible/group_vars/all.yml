@@ -9,3 +9,9 @@ app_dir: /opt/anybuddy
 chroma_data_path: /data/chroma_storage
 compose_version: v2.32.4
 refresh_index: false
+
+# GB libres que se exigen antes de bajar las imagenes. La api son ~3 GB
+# comprimidos y bastante mas ya extraida, y durante el pull conviven la vieja
+# (en uso por el contenedor) y la nueva. Calibrar con `sudo docker images` en
+# la caja si cambia el tamano de la imagen.
+min_gb_libres: 8
