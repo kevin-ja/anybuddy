@@ -31,3 +31,6 @@ CLAUDE.md
 *.tfstate.*
 crash.log
 *.tfplan
+
+# Salidas de las pruebas de carga (CSV de Locust)
+tests/performance/resultados/

@@ -1,0 +1,5 @@
+# Se instala en la maquina que GENERA la carga, no en la EC2.
+# El SLO exige que Locust corra fuera de la caja medida: si compartiera CPU con
+# la API, el generador falsearia justo lo que se quiere medir.
+locust==2.32.4
+requests==2.32.3

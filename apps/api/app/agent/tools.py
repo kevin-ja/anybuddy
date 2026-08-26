@@ -22,6 +22,14 @@ CHROMA_PORT = settings.chroma_port
 CHROMA_COLLECTION_NAME = settings.chroma_collection_name
 RERANKER_BEST_N_CHUNKS = settings.reranker_best_n_chunks
 
+# Marca que search_academy_faqs antepone cuando Chroma no contesta. La tool NO
+# levanta la excepcion: si lo hiciera, el agente se quedaria sin la unica via
+# que tiene para responder preguntas de reglamento. Devuelve el error como texto
+# para que el LLM siga su curso, y deja esta marca para que main.py la detecte y
+# avise hacia afuera. Sin la marca, una caida de la base vectorial se ve desde
+# fuera como un 200 OK perfectamente sano.
+KNOWLEDGE_BASE_ERROR_PREFIX = "[Knowledge Base Error]"
+
 embedding_dir = ensure_embedding_model(
     settings.models_cache_dir,
     bucket=settings.s3_bucket_name,
@@ -144,7 +152,10 @@ def search_academy_faqs(student_question: str) -> str:
 
     except Exception as e:
         # Blindaje ante caídas de ChromaDB
-        return f"[Knowledge Base Error]: Temporarily unable to retrieve regulations. Details: {str(e)}"
+        return (
+            f"{KNOWLEDGE_BASE_ERROR_PREFIX}: Temporarily unable to retrieve "
+            f"regulations. Details: {str(e)}"
+        )
 
 
 # Lista de herramientas que expondremos al Agente
