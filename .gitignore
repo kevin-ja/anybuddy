@@ -34,3 +34,13 @@ crash.log
 
 # Salidas de las pruebas de carga (CSV de Locust)
 tests/performance/resultados/
+
+# Python
+__pycache__/
+*.pyc
+
+# Entornos virtuales. El del test de carga se crea a mano y pesa ~62 MB:
+# se instala con requirements.txt, no se versiona.
+.venv/
+venv/
+tests/performance/locustest/
