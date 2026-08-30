@@ -16,6 +16,12 @@ name: anybuddy-assistant-v2.0
 #
 # La ingesta NO está acá: es un proceso efímero (docker run --rm) que lanza el
 # workflow ingest.yml, no un servicio permanente.
+#
+# mem_limit: el 26/08 la api creció sin techo hasta ahogar al bot, a Chroma y al
+# agente SSM del host: la caja entera quedó inalcanzable y hubo que reiniciarla
+# desde AWS. Con techo, el OOM killer se lleva solo al contenedor culpable y
+# restart: unless-stopped lo revive. Los límites suman 1.6 GiB de los 1.87 reales;
+# los ~300 MB restantes son para el SO y el agente SSM, y no se tocan.
 
 services:
   vector-db:
@@ -35,6 +41,8 @@ services:
     # Sin ports: la consume solo api, por la red interna de Compose.
     environment:
       - ANONYMIZED_TELEMETRY=FALSE
+    # Pico medido bajo carga: 62 MB. Holgado a propósito.
+    mem_limit: 256m
     restart: unless-stopped
 
   api:
@@ -53,6 +61,10 @@ services:
       - .env.prod
     depends_on:
       - vector-db
+    # En reposo usa 1.0 GiB (los modelos de embedding y reranker en memoria).
+    # El margen es para la carga: si aun así reinicia, el límite se quedó corto,
+    # NO es que haya vuelto la fuga. Son dos cosas distintas.
+    mem_limit: 1200m
     restart: unless-stopped
 
   bot:
@@ -63,6 +75,8 @@ services:
       - .env.prod
     depends_on:
       - api
+    # Nunca pasó de 51 MB.
+    mem_limit: 128m
     restart: unless-stopped
 
 volumes:

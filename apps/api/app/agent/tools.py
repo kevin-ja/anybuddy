@@ -47,6 +47,26 @@ reranker_dir = ensure_reranker_model(
 EMBEDDING_MODEL = SentenceTransformer(str(embedding_dir))
 RERANKER_MODEL  = CrossEncoder(str(reranker_dir))
 
+# Cliente de Chroma: uno solo para todo el proceso, creado PEREZOSAMENTE.
+#
+# Antes se instanciaba uno nuevo en cada peticion, y cada uno arrastra su propia
+# sesion HTTP y su pool de conexiones que nadie cierra: la api crecia ~2 MB por
+# peticion hasta ahogar la caja entera (test de carga del 26/08).
+#
+# Perezoso, y no a nivel de modulo, a proposito: si Chroma no esta arriba cuando
+# la api arranca, crear el cliente en el import tumbaria el servicio. Asi la
+# primera llamada ocurre dentro del try de search_academy_faqs, y una base caida
+# sigue degradando en vez de impedir el arranque. Si esa primera vez falla, el
+# global se queda a None y la siguiente peticion lo vuelve a intentar.
+_CHROMA_CLIENT = None
+
+
+def _get_chroma_client():
+    global _CHROMA_CLIENT
+    if _CHROMA_CLIENT is None:
+        _CHROMA_CLIENT = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT)
+    return _CHROMA_CLIENT
+
 
 AllowedResources = Literal[
     "theoretical_classes", "practical_classes", "notion_dashboard"
@@ -119,8 +139,8 @@ def search_academy_faqs(student_question: str) -> str:
     pair programming rules, squads, or how final projects are assigned.
     """
     try:
-        # 1. Conexión por red usando tus configuraciones inyectadas de Pydantic
-        chroma_client = chromadb.HttpClient(host=CHROMA_HOST, port=CHROMA_PORT)
+        # 1. Conexión por red reutilizando el cliente global (ver _get_chroma_client)
+        chroma_client = _get_chroma_client()
         collection = chroma_client.get_collection(name=CHROMA_COLLECTION_NAME)
 
         # 2. Reutilización instantánea del modelo de embedding global

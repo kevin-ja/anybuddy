@@ -35,6 +35,9 @@ crash.log
 # Salidas de las pruebas de carga (CSV de Locust)
 tests/performance/resultados/
 
+# El informe se reescribe en cada tanda de mediciones: es una salida, no fuente.
+tests/performance/performance_report.md
+
 # Python
 __pycache__/
 *.pyc
