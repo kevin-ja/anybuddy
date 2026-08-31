@@ -20,8 +20,13 @@ name: anybuddy-assistant-v2.0
 # mem_limit: el 26/08 la api creció sin techo hasta ahogar al bot, a Chroma y al
 # agente SSM del host: la caja entera quedó inalcanzable y hubo que reiniciarla
 # desde AWS. Con techo, el OOM killer se lleva solo al contenedor culpable y
-# restart: unless-stopped lo revive. Los límites suman 1.6 GiB de los 1.87 reales;
-# los ~300 MB restantes son para el SO y el agente SSM, y no se tocan.
+# restart: unless-stopped lo revive. Los límites suman 2.9 GiB de los ~3.8 reales
+# del t3.medium; el resto es para el SO, el agente SSM y la cache de disco.
+#
+# Estos números son de t3.medium (4 GiB). En t3.small (2 GiB) la api solo tenía
+# 160 MB por encima de su reposo y el OOM killer la mataba con 2-3 preguntas de
+# reglamento a la vez: el reranker pide memoria en picos. Si algún día se baja de
+# máquina, hay que rehacer el reparto, no heredarlo.
 
 services:
   vector-db:
@@ -62,9 +67,10 @@ services:
     depends_on:
       - vector-db
     # En reposo usa 1.0 GiB (los modelos de embedding y reranker en memoria).
-    # El margen es para la carga: si aun así reinicia, el límite se quedó corto,
-    # NO es que haya vuelto la fuga. Son dos cosas distintas.
-    mem_limit: 1200m
+    # El resto es margen de trabajo: el reranker pide memoria a picos, y con solo
+    # 160 MB de aire el OOM killer la mataba. Si aun así reinicia, el límite se
+    # quedó corto, NO es que haya vuelto una fuga. Son dos cosas distintas.
+    mem_limit: 2560m
     restart: unless-stopped
 
   bot:
