@@ -16,7 +16,7 @@ Este plan sigue el patrón que ya funciona en smartestate y vantix, adaptado a a
 
 | Qué | Para qué |
 |---|---|
-| Cuenta de AWS con un perfil o SSO que pueda crear la infra | Terraform y la CLI de AWS |
+| Cuenta de AWS con IAM Identity Center (SSO): tu usuario asignado al permission set `AnybuddyIaC` (ver §2.1) | Terraform y la CLI de AWS, con credenciales temporales |
 | Repo en GitHub (este o un fork) con permisos de admin | Variables, secretos y workflows |
 | `gh auth login` | La CLI de GitHub |
 | Bot de Discord creado, con el intent `message_content` activado en el Developer Portal | Sin el intent el bot recibe los mensajes vacíos, y nada lo puede comprobar desde afuera |
@@ -31,16 +31,32 @@ primera ingesta y las pruebas de punta a punta.
 
 | Archivo | Qué lleva | Quién lo lee | ¿Secretos? |
 |---|---|---|---|
-| `.env` | Configuración del setup: `AWS_PROFILE`, `AWS_REGION`, `GITHUB_REPO`, `PROJECT` | Solo `setup/`, en tu máquina | No |
+| `.env` | Configuración del setup: `AWS_SSO_START_URL`, `AWS_SSO_REGION`, `AWS_ACCOUNT_ID`, `AWS_ROLE_NAME`, `AWS_PROFILE`, `AWS_REGION`, `GITHUB_REPO`, `PROJECT` | Solo `setup/`, en tu máquina | No |
 | `.env.prod` | Lo que necesitan los contenedores: `OPENAI_API_KEY`, `DISCORD_BOT_TOKEN`, `ALLOWED_CHANNELS` | `setup/` lo sube como secret `ENV_PROD` | Sí |
 
-Las **credenciales de AWS no van en ninguno de los dos**. `.env.prod` termina en GitHub y en el EC2, y unas claves que
-pueden crear y borrar toda la infra no tienen nada que hacer ahí. Se usa un perfil de la CLI (`AWS_PROFILE`), mejor si
-es SSO, como en smartestate: credenciales temporales y sin claves fijas en disco.
+Las **credenciales de AWS no van en ninguno de los dos**: no hay claves fijas en ningún lado. El ingeniero entra por
+SSO en el navegador y recibe credenciales temporales; el paso 02 crea el perfil de la CLI con los datos de `.env` y
+hace el login. Desaparecen el usuario IAM `anybuddy-terraform` y el archivo `.env.aws`.
 
 Los valores que salen de la infra **no los escribe nadie**: `setup/` los arma desde los outputs de Terraform y los
 agrega al secret antes de subirlo (`VECTOR_DB_S3_BUCKET`, `S3_INDEX_URI`, `AWS_REGION`, `APP_ENV=production`,
 `CHROMA_HOST`, `CHROMA_PORT`, `FASTAPI_URL`, `MODELS_CACHE_DIR`). Así `.env.prod` se reduce a los tres secretos reales.
+
+### 2.1. Credenciales de AWS: SSO y permisos versionados
+
+**Una vez por cuenta de AWS** (un admin, en la consola):
+
+1. Activar IAM Identity Center y crear el usuario. Si ya está activado, se reutiliza.
+2. Crear en IAM la política `iac-anybuddy`. El paso 02 la deja en `setup/logs/aws-policies/` con la cuenta ya puesta,
+   lista para pegar; el JSON del repo (`infra/terraform/bootstrap/policies/iac-anybuddy.json`) conserva el marcador
+   `ACCOUNT_ID`.
+3. Crear el permission set `AnybuddyIaC` con esa política (*Customer managed policies*) y asignárselo al usuario en la
+   cuenta.
+
+**Cada ingeniero:** `AWS_SSO_START_URL` y `AWS_ROLE_NAME=AnybuddyIaC` en `.env`. El paso 02 hace el resto.
+
+La política vive **versionada en el repo** y limita a Terraform a los recursos `anybuddy-*` (mínimo privilegio). Si
+cambia, se actualiza en IAM (*Edit → JSON*), y el paso 02 compara la del repo con la de la cuenta y avisa si difieren.
 
 `.env` se valida línea por línea antes de tocar nada (como `setup/common/env.sh` de smartestate): solo claves
 conocidas, cada una con su formato, y un mensaje claro de qué falta.
@@ -137,7 +153,7 @@ estado (tiene `prevent_destroy`).
 | # | Paso | review | apply |
 |---|---|---|---|
 | 01 | Herramientas | `terraform` ≥ 1.10, `aws`, `gh`, `jq`, `docker`, `curl`, `session-manager-plugin` | Instala con Homebrew lo que falte |
-| 02 | Sesiones | `aws sts get-caller-identity` con `AWS_PROFILE`; `gh auth status` con permisos de admin sobre `GITHUB_REPO` | `aws sso login` / `gh auth login` |
+| 02 | Sesiones | Perfil SSO con la cuenta y el rol de `.env`; la política de la cuenta igual a la del repo; `gh auth status` con permisos de admin sobre `GITHUB_REPO` | Crea el perfil y hace `aws sso login`; si falta el rol, genera la política lista para pegar; `gh auth login` |
 | 03 | Estado de Terraform | El bucket `<project>-tfstate-<cuenta>` existe y `backend.hcl` apunta a él | `bootstrap/`: `apply` + `init -migrate-state -force-copy` |
 | 04 | Infra | `terraform plan` sin cambios | Muestra el plan, pide confirmar y aplica |
 | 05 | GitHub | `AWS_ROLE_ARN` y `TFSTATE_BUCKET` coinciden con los outputs; `ENV_PROD` existe | Las carga con `gh variable set` y `gh secret set ENV_PROD` (secretos de `.env.prod` + valores de la infra) |
@@ -230,7 +246,10 @@ ingest-test` solo la parte local.
 3. `bootstrap/`: admite `-force-copy` en la migración, para correr sin preguntar.
 4. `.env.prod.example`: se reduce a los tres secretos; el resto lo arma `setup/`.
 5. `.gitignore`: `setup/logs/`.
-6. `docs/setup.md` nuevo, con los comandos y los requisitos (el equivalente al de smartestate).
+6. `infra/terraform/bootstrap/policies/iac-anybuddy.json`: la política de Terraform, versionada, con `ACCOUNT_ID` como
+   marcador. Sale de la `terraform-policy` actual, acotada a `anybuddy-*`.
+7. Fuera `.env.aws` y el usuario IAM `anybuddy-terraform`, una vez que SSO funcione.
+8. `docs/setup.md` nuevo, con los comandos y los requisitos (el equivalente al de smartestate).
 
 
 ## 10. Fases
@@ -244,10 +263,8 @@ ingest-test` solo la parte local.
 | 5 | `docs/setup.md` y CI | Otra persona lo corre solo con la doc |
 
 
-## 11. Decisiones abiertas
+## 11. Decisiones tomadas
 
-- **Autenticación de AWS**: hoy se usa un usuario IAM con claves (`anybuddy-terraform`). El plan recomienda SSO como
-  en smartestate; si se mantiene el usuario, `.env.aws` sigue siendo el lugar de las claves y el paso 02 lo comprueba.
-- **Permisos mínimos para Terraform**: smartestate define políticas propias (`SmartEstateIaC`). Aquí `terraform-policy`
-  se gestiona a mano en IAM y no está en el repo; habría que versionarla en `bootstrap/` para que una cuenta nueva no
-  dependa de copiarla.
+- **Autenticación de AWS: SSO** (IAM Identity Center), como en smartestate. Sin claves fijas en disco ni en el repo.
+- **Permisos de Terraform: versionados** en `bootstrap/policies/`, para que una cuenta nueva no dependa de copiar una
+  política que solo existe en la consola.
