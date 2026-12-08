@@ -97,7 +97,7 @@ def smart_recursive_splitter(text, chunk_size=500, chunk_overlap=50):
 
 def run_ingestion():
 
-    # Resuelve inputs segun APP_ENV: en local valida disco, en prod baja de S3.
+    # Resuelve los inputs: el faqs.txt del repo y el modelo del GitHub Release.
     inputs = ensure_inputs(settings)
 
     print(f"📖 Leyendo el knowledge base desde {inputs.knowledge_path}...")
