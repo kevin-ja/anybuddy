@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | **1 · Cambia código de api o bot** | Servicio: api y bot | `build-app.yml` → `deploy-app.yml` | Construye la imagen de api y/o bot y la despliega en el EC2 | api y bot nuevos. La ingesta no corre y la base de datos vectorial no se toca |
 | **2 · Cambia código de la ingesta** | Ingesta: procesador de ingesta | `build-ingest.yml` → `ingest.yml` → `deploy-db-vector.yml` | Construye la imagen, la corre en el runner y baja la base al EC2 | Base de datos vectorial nueva en S3 y sirviendo en el EC2. api y bot no se enteran |
-| **3 · Cambia el `faqs.txt`** | Ingesta: fuente de conocimiento | `ingest.yml` (a mano) → `deploy-db-vector.yml` | Corre la imagen `:latest` que ya estaba con el `faqs.txt` nuevo, sin build, y baja la base al EC2 | Base de datos vectorial nueva en S3 y sirviendo en el EC2 |
+| **3 · Cambia el `faqs.txt`** | Ingesta: fuente de conocimiento | `build-ingest.yml` → `ingest.yml` → `deploy-db-vector.yml` | Igual que el caso 2: el `faqs.txt` está en el repo y viaja dentro de la imagen | Base de datos vectorial nueva en S3 y sirviendo en el EC2 |
 | **4 · Cambian app e ingesta en el mismo push** | Los dos sistemas | `build-app.yml` y `build-ingest.yml` en paralelo, luego cada uno su cadena | Despliega la app primero; la ingesta corre en paralelo y la base llega al final | api, bot y base de datos vectorial nuevos. Si la ingesta falla, la app ya quedó desplegada |
 
 Cada caso está explicado paso a paso más abajo, en "Flujo CI/CD — casuísticas".
@@ -38,20 +38,20 @@ Para la ingesta hay un paso en el medio que ningún `up -d` puede deducir:
    ┌──────────┐                                          ┌──────────────┐
    │  LA APP  │                                          │  LA INGESTA  │
    └──────────┘                                          └──────────────┘
-  apps/api · apps/bot                          pipelines/ingestion    faqs.txt
-        │                                                │               │
-        ▼                                                ▼               ▼
-   build-app.yml                                 build-ingest.yml    subir a S3
-   construye api y/o bot                         construye la imagen  + Run workflow
-        │                                                │                 │
-        ▼                                                ▼                 │
-   ECR (api, bot)                              ECR (ingestion)              │
-        │                                                │                 │
-        ▼                                                └────────┬────────┘
-   deploy-app.yml                                                 ▼
-   pull + up -d                                             ingest.yml
-   + bootstrap de la caja                    runner de GHA · docker run --rm
-        │                                          chunking, embeddings
+  apps/api · apps/bot                         pipelines/ingestion (código y faqs.txt)
+        │                                                        │
+        ▼                                                        ▼
+   build-app.yml                                         build-ingest.yml
+   construye api y/o bot                                construye la imagen
+        │                                                        │
+        ▼                                                        ▼
+   ECR (api, bot)                                         ECR (ingestion)
+        │                                                        │
+        ▼                                                        ▼
+   deploy-app.yml                                           ingest.yml
+   pull + up -d                                   runner de GHA · docker run --rm
+   + bootstrap de la caja                              chunking, embeddings
+        │                                                        │
         ▼                                                        │
    api · bot en la                                               ▼
    versión nueva                                        vector_db → S3
@@ -131,7 +131,7 @@ deploy-app.yml (Ansible)
 
 ```
 [push a main] (GitHub) 
-Si hubo cambios en pipelines/ingestion/
+Si hubo cambios en pipelines/ingestion/ (código o faqs.txt)
    │
    ▼ 
 [build-ingest.yml] (GitHub actions)
@@ -146,7 +146,8 @@ Si hubo cambios en pipelines/ingestion/
         · docker run --rm --env-file .env.prod   ← SIN montar /data/chroma_storage
              + las credenciales de AWS por -e: dentro de un contenedor en el
                runner no hay rol de instancia que boto3 pueda descubrir solo
-             baja faqs.txt y el modelo de embeddings de S3
+             lee el faqs.txt (viene en la imagen) y baja el modelo de
+             embeddings del GitHub Release, comprobando su sha256
              chunking + embeddings → arma Chroma DENTRO del contenedor
              APP_ENV=production → comprime y sube a s3://…/vector_db/
         · el disco del runner se tira a la basura al terminar el job
@@ -181,19 +182,12 @@ del contenedor quedó enganchado a la vieja.
 
 ### 3 · Cambia el `faqs.txt` del knowledge base
 
-**No pasa nada de forma automática.** No hay push, no hay build, y subir un archivo a S3 no
-dispara nada por sí solo.
+**Es la casuística 2.** El `faqs.txt` está versionado en `pipelines/ingestion/knowledge_base/` y viaja dentro de la
+imagen de ingesta, así que editarlo es un push como cualquier otro: `build-ingest.yml` reconstruye la imagen (solo
+cambia la última capa, así que es rápido), `ingest.yml` la corre y `deploy-db-vector.yml` deja la base nueva sirviendo.
 
-```bash
-aws s3 cp faqs.txt s3://anybuddy-artifacts/knowledge_base/faqs.txt --region us-east-2
-gh workflow run ingest.yml
-```
-
-Desde ahí es **el mismo camino que la casuística 2, pero sin build**: la ingesta usa la
-imagen `:latest` que ya estaba en ECR. Y al terminar, `deploy-db-vector.yml` se encadena
-solo — el `workflow_run` no distingue si `ingest` arrancó a mano o automático.
-
-Un comando, y el resto va solo.
+Así cada imagen lleva el código y el `faqs.txt` del mismo commit, y cada versión del reglamento queda en el historial de
+git.
 
 ---
 

@@ -96,15 +96,15 @@ flowchart TB
         TRG0 --> GHB
     end
 
-    subgraph AWS_STORAGE["Almacenamiento (AWS · bucket ÚNICO anybuddy-artifacts)"]
+    subgraph AWS_STORAGE["Almacenamiento (AWS · creado por Terraform)"]
         direction TB
         ECR[("ECR<br/>anybuddy-{api,bot,ingestion}")]
-        S3[("S3: anybuddy-artifacts (versionado recomendado)<br/>knowledge_base/faqs.txt<br/>models/embedding_model.tar.gz<br/>vector_db/chroma_storage.tar.gz")]
+        S3[("S3: bucket de artefactos (versionado)<br/>vector_db/chroma_storage.tar.gz")]
     end
 
     subgraph INGEST_PLANE["PLANO DE INGESTA — runner de GHA · efímero"]
         direction TB
-        TRG1["ingest.yml<br/>(tras build-ingest, o a mano si cambió el faqs.txt)"]
+        TRG1["ingest.yml<br/>(tras build-ingest: cambió el código o el faqs.txt)"]
         ING["runner: corre imagen INGESTA (--rm)<br/>→ vector_db → S3<br/>el EC2 no participa"]
         TRG1 --> ING
     end
@@ -127,7 +127,9 @@ flowchart TB
     GHB -. "workflow_run" .-> TRG1
     ECR -- "docker pull (instance profile)" --> EC2B
     ECR -- "docker pull (OIDC)" --> ING
-    S3 -- "lee knowledge_base/ + models/" --> ING
+    REL[("GitHub Release models-v1<br/>embedding · reranker")]
+    REL -- "modelo de embedding (sha256)" --> ING
+    REL -- "embedding + reranker (sha256)" --> EC2B
     ING -- "escribe vector_db/" --> S3
     ING -. "workflow_run" .-> TRG2
     S3 -- "baja vector_db/" --> EC2B
@@ -159,11 +161,12 @@ peleaba por 2 GB de RAM contra Chroma, la api y el bot.
 
 ### flujo
 
-* El conocimiento fuente y el modelo de embedding viven en el bucket único
-    anybuddy-artifacts (prefijos knowledge_base/ y models/).
-* El disparador es **mixto**, el workflow `ingest.yml`:
-    **automático** cuando `build-ingest.yml` publica una imagen nueva (cambió el código de
-    la ingesta), y **manual** (`workflow_dispatch`) cuando cambió el `faqs.txt`.
+* El conocimiento fuente (`faqs.txt`) está versionado en el repo y viaja dentro de la
+    imagen. El modelo de embedding vive en el GitHub Release `models-v1` y se comprueba
+    con su sha256 (`packages/model_loader/manifest.py`).
+* El disparador es el workflow `ingest.yml`, **automático** cuando `build-ingest.yml`
+    publica una imagen nueva: cambió el código o el `faqs.txt`. A mano solo para
+    reintentar.
 * El runner baja la imagen del mismo ECR de siempre y la corre one-shot: chunking,
     embeddings e indexación con Chroma, y sube el índice comprimido a S3 (vector_db/).
     No hay Ansible ni SSM en todo el paso: el runner habla con AWS por su rol de OIDC,
@@ -177,16 +180,13 @@ peleaba por 2 GB de RAM contra Chroma, la api y el bot.
 Flujo completo
 
 ```
-[build-ingest.yml, o Run workflow a mano] -> [ingest.yml: GHA runner] -(docker run --rm anybuddy-ingestion: chunking, embeddings, indexación Chroma)-> [vector_db: chroma_storage.tar.gz] -(subir)-> [S3: vector_db/] -(deploy-db-vector.yml)-> [EC2: vector-db recreado]
+[build-ingest.yml] -> [ingest.yml: GHA runner] -(docker run --rm anybuddy-ingestion: chunking, embeddings, indexación Chroma)-> [vector_db: chroma_storage.tar.gz] -(subir)-> [S3: vector_db/] -(deploy-db-vector.yml)-> [EC2: vector-db recreado]
 ```
 
-> **Por qué el disparo es mixto.** Son dos situaciones distintas. Cuando cambia el
-> **código**, el sistema ya sabe que cambió: el push lo disparó, `build-ingest.yml` lo
-> construyó, y encadenar sale gratis. Sin eso, la imagen nueva se queda en ECR sin
-> ejecutarse y el bot sigue respondiendo con un índice que produjo el código viejo.
-> Cuando cambia el **`faqs.txt`**, el que se entera es una persona que va a entrar igual a
-> subir el archivo; un botón con log, historial y reintento cuesta menos que escuchar
-> eventos de S3 para deducir algo que el humano ya sabía.
+> **Por qué el `faqs.txt` va en el repo.** Antes vivía solo en S3 y cambiarlo era subirlo
+> a mano y apretar "Run workflow". En el repo, cada versión del reglamento queda en el
+> historial de git, cada imagen lleva el código y el `faqs.txt` del mismo commit, y la
+> ingesta arranca sola con el push.
 
 > **Nota — Quality gate (deepeval): recomendado, aún NO incorporado.**
 > El plan contempla un gate de calidad con `deepeval` que valide el índice
@@ -242,7 +242,7 @@ flowchart TB
     end
 
     ECR[("ECR<br/>anybuddy-{api,bot,ingestion}:&lt;tag&gt;")]
-    S3[("S3: anybuddy-artifacts<br/>vector_db/chroma_storage.tar.gz")]
+    S3[("S3: bucket de artefactos<br/>vector_db/chroma_storage.tar.gz")]
     ENV[(".env.prod (en el EC2)<br/>OPENAI_API_KEY<br/>DISCORD_BOT_TOKEN")]
 
     subgraph EC2["EC2 (t3.medium) — subred pública, SIN inbound"]
@@ -289,10 +289,10 @@ flowchart TB
 
 | Componente | Dónde vive | Cómo se comunica |
 |---|---|---|
-| **Ingesta** (`ingest.py`) | contenedor efímero (`--rm`) **en el runner de GitHub Actions** | lee `knowledge_base/` + `models/` de S3, escribe `vector_db/` en S3 |
+| **Ingesta** (`ingest.py`) | contenedor efímero (`--rm`) **en el runner de GitHub Actions** | lee el `faqs.txt` de la imagen, baja el modelo del GitHub Release y escribe `vector_db/` en S3 |
 | **Índice vectorial** (`chroma_storage`) | nace en la ingesta → **S3** → se copia al **EBS** del EC2 | Chroma lo monta como `/data` |
-| **Documentos** (`faqs.txt`) | **S3** `anybuddy-artifacts/knowledge_base/` (versionado recomendado) | la ingesta lo baja en cada corrida |
-| **Modelos** (embedding y reranker) | **S3** `models/` → volumen `models_cache` en el EBS del EC2 (vía `model_loader`). La ingesta baja el de embedding en el runner | se cargan en RAM al arrancar la API |
+| **Documentos** (`faqs.txt`) | **repo de git** `pipelines/ingestion/knowledge_base/` | viaja dentro de la imagen de ingesta |
+| **Modelos** (embedding y reranker) | **GitHub Release** `models-v1` → volumen `models_cache` en el EBS del EC2 (vía `model_loader`, con sha256). La ingesta baja el de embedding en el runner | se cargan en RAM al arrancar la API |
 | **vector-db** (Chroma 1.5.9) | contenedor en el **EC2** | HTTP con la API (red local) |
 | **api** (FastAPI) | contenedor en el **EC2** | HTTP con Chroma y con el bot; llama a OpenAI |
 | **bot** (discord.py) | contenedor en el **EC2** | HTTP a la API; WebSocket **saliente** a Discord |
@@ -397,7 +397,7 @@ graph TD
     Gate -- Falla --> Stop(("Abortar subida"))
     Gate -- Pasa --> Pack["Empaquetar: chroma_storage.tar.gz"]
 
-    Pack --> Target[("S3: anybuddy-artifacts/vector_db/")]
+    Pack --> Target[("S3: bucket de artefactos, vector_db/")]
 
     %% Aplicar estilos
     class Runner,B,C,Pack process;

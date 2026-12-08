@@ -28,7 +28,7 @@ services:
     ports:
       - "8080:8000"
     volumes:
-      # Cache de modelos (embedding/reranker) que la API baja de S3 en runtime.
+      # Cache de modelos (embedding/reranker) que la API baja del GitHub Release en runtime.
       # Named volume => no se re-descargan en cada reinicio.
       - models_cache:/models
     env_file:

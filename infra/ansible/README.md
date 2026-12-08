@@ -94,10 +94,11 @@ export ENV_PROD="$(cat /ruta/a/tu/.env.prod)"
 
 ansible-playbook playbook.yml \
   -e instance_id=$(terraform -chdir=../terraform output -raw instance_id) \
-  -e ecr_registry=176285591978.dkr.ecr.us-east-2.amazonaws.com
+  -e ecr_registry=$(terraform -chdir=../terraform output -json ecr_repository_urls | jq -r 'to_entries[0].value | split("/")[0]') \
+  -e artifacts_bucket=$(terraform -chdir=../terraform output -raw artifacts_bucket)
 ```
 
-`instance_id` y `ecr_registry` salen de `terraform output`, no de secrets: una
+`instance_id`, `ecr_registry` y `artifacts_bucket` salen de `terraform output`, no de secrets: una
 sola fuente de verdad. Si se recrea el EC2, el id nuevo se propaga solo.
 
 ## El indice de Chroma

@@ -59,7 +59,7 @@ services:
       # (curl localhost:8080) sin quedar alcanzable desde afuera.
       - "127.0.0.1:8080:8000"
     volumes:
-      # Cache de los modelos (embedding/reranker) que la API baja de S3 en runtime.
+      # Cache de los modelos (embedding/reranker) que la API baja del GitHub Release en runtime.
       # Volumen nombrado => no se re-descargan en cada reinicio ni en cada deploy.
       - models_cache:/models
     env_file:
