@@ -11,9 +11,15 @@ variable "project" {
 }
 
 variable "artifacts_bucket" {
-  description = "Bucket S3 con los artefactos (knowledge_base/, models/) y el output (vector_db/)."
+  description = "Bucket S3 con el output de la ingesta (vector_db/) y el buzón de Ansible. Vacío: <project>-artifacts-<account_id>."
   type        = string
-  default     = "anybuddy-artifacts"
+  default     = ""
+}
+
+variable "tfstate_bucket" {
+  description = "Bucket del estado, el que crea bootstrap/. Vacío: <project>-tfstate-<account_id>, el mismo nombre que arma bootstrap."
+  type        = string
+  default     = ""
 }
 
 variable "github_repo" {
@@ -23,7 +29,7 @@ variable "github_repo" {
 }
 
 variable "tfstate_key" {
-  description = "Key del tfstate dentro de artifacts_bucket. TIENE que coincidir con el backend de providers.tf: el backend no admite variables, así que este valor se repite a mano. Lo usa el rol de GitHub Actions para leer los outputs (instance_id, URL de ECR) en vez de guardarlos como secrets."
+  description = "Key del tfstate dentro de tfstate_bucket. TIENE que coincidir con la de backend.hcl (la escribe bootstrap con este mismo valor). Lo usa el rol de GitHub Actions para leer los outputs (instance_id, URL de ECR, bucket de artefactos) en vez de guardarlos como secrets."
   type        = string
   default     = "tfstate/anybuddy.tfstate"
 }
@@ -54,7 +60,7 @@ variable "ami_id" {
 variable "instance_type" {
   description = "Tipo de EC2 que corre los servicios (compose: vector-db, api y bot). La ingesta corre en el runner de GitHub."
   type        = string
-  default     = "t3.small"
+  default     = "t3.medium"
 }
 
 variable "root_volume_gb" {

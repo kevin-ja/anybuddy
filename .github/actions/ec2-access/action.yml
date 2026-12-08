@@ -29,8 +29,8 @@ inputs:
   role-arn:
     description: Rol que el runner asume por OIDC (sin access keys).
     required: true
-  artifacts-bucket:
-    description: Bucket de S3 donde vive el tfstate.
+  tfstate-bucket:
+    description: Bucket de S3 donde vive el tfstate (el que crea infra/terraform/bootstrap).
     required: true
   tfstate-key:
     description: Key del tfstate dentro de ese bucket.
@@ -43,6 +43,9 @@ outputs:
   ecr_registry:
     description: Host del registry de ECR, leido del tfstate.
     value: ${{ steps.infra.outputs.ecr_registry }}
+  artifacts_bucket:
+    description: Bucket de artefactos (vector_db/ y buzon de Ansible), leido del tfstate.
+    value: ${{ steps.infra.outputs.artifacts_bucket }}
 
 runs:
   using: composite
@@ -86,10 +89,11 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        aws s3 cp "s3://${{ inputs.artifacts-bucket }}/${{ inputs.tfstate-key }}" tfstate.json
+        aws s3 cp "s3://${{ inputs.tfstate-bucket }}/${{ inputs.tfstate-key }}" tfstate.json
 
         INSTANCE_ID="$(jq -r '.outputs.instance_id.value' tfstate.json)"
         ECR_REGISTRY="$(jq -r '.outputs.ecr_repository_urls.value | to_entries[0].value | split("/")[0]' tfstate.json)"
+        ARTIFACTS_BUCKET="$(jq -r '.outputs.artifacts_bucket.value' tfstate.json)"
         rm -f tfstate.json
 
         if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "null" ]; then
@@ -100,9 +104,14 @@ runs:
           echo "::error::No se pudo leer ecr_repository_urls del tfstate."
           exit 1
         fi
+        if [ -z "$ARTIFACTS_BUCKET" ] || [ "$ARTIFACTS_BUCKET" = "null" ]; then
+          echo "::error::No se pudo leer artifacts_bucket del tfstate. ¿Se corrio terraform apply con modules/storage?"
+          exit 1
+        fi
 
         echo "instance_id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
         echo "ecr_registry=$ECR_REGISTRY" >> "$GITHUB_OUTPUT"
+        echo "artifacts_bucket=$ARTIFACTS_BUCKET" >> "$GITHUB_OUTPUT"
         echo "Instancia $INSTANCE_ID, registry $ECR_REGISTRY"
 
     # El agente de SSM tarda 1-2 min en registrarse despues de un arranque. Sin

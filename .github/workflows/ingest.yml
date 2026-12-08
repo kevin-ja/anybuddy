@@ -5,7 +5,7 @@ name: ingest
 # ============================================================================
 # Objetivo:
 #   Correr la imagen anybuddy-ingestion, vectorizar el knowledge base y
-#   publicar el indice en s3://anybuddy-artifacts/vector_db/.
+#   publicar la base de datos vectorial en el bucket de artefactos (vector_db/).
 #
 # Aca TERMINA en S3. Dejar ese indice sirviendo en la caja es trabajo de
 # deploy-db-vector.yml, que arranca solo cuando este workflow termina bien.
@@ -22,17 +22,10 @@ name: ingest
 # construyendo igual, se sigue guardando en el mismo ECR y el indice sigue
 # yendo al mismo bucket: build-ingest.yml y deploy-db-vector.yml no se enteran.
 #
-# ES MIXTO, automatico y manual, porque hay dos motivos para re-ingestar y son
-# de naturaleza distinta:
-#
-#   - CAMBIO EL CODIGO -> automatico. El sistema ya sabe que cambio: el push
-#     lo disparo, build-ingest.yml lo construyo y encadenar sale gratis.
-#     Sin esto, la imagen nueva se queda en ECR sin ejecutarse y el bot sigue
-#     respondiendo con un indice que produjo el codigo viejo.
-#
-#   - CAMBIO EL faqs.txt -> a mano. El que se entera es una persona, que va a
-#     entrar igual a subir el archivo a S3. Apretar "Run workflow" no le cuesta
-#     mas, y da log, historial y boton de reintento.
+# Arranca solo cuando build-ingest.yml termina bien. Eso cubre los dos motivos
+# para re-ingestar: cambio el codigo o cambio el faqs.txt, que esta versionado
+# en el repo y viaja dentro de la imagen. A mano (Run workflow) sirve para
+# reintentar una corrida que fallo por una causa externa.
 # ============================================================================
 
 on:
@@ -118,8 +111,8 @@ jobs:
       #
       # Las credenciales van explicitas con -e. En el EC2 boto3 las descubria
       # solo por el rol de la instancia; adentro de un contenedor en el runner
-      # no hay nada que descubrir, y sin esto la ingesta falla al bajar el
-      # faqs.txt con NoCredentialsError.
+      # no hay nada que descubrir, y sin esto la ingesta falla al subir la
+      # base a S3 con NoCredentialsError.
       #
       # Sin montar nada: el contenedor arma el indice adentro suyo y lo sube a
       # S3. El disco del runner se tira a la basura cuando termina el job.

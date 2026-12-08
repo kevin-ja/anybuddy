@@ -23,19 +23,9 @@ resource "aws_iam_role_policy" "s3" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "ReadArtifacts"
-        Effect = "Allow"
-        Action = ["s3:GetObject"]
-        Resource = [
-          "arn:aws:s3:::${var.artifacts_bucket}/knowledge_base/*",
-          "arn:aws:s3:::${var.artifacts_bucket}/models/*",
-          "arn:aws:s3:::${var.artifacts_bucket}/vector_db/*"
-        ]
-      },
-      {
-        Sid      = "WriteVectorDB"
+        Sid      = "ReadVectorDB"
         Effect   = "Allow"
-        Action   = ["s3:PutObject", "s3:AbortMultipartUpload"]
+        Action   = ["s3:GetObject"]
         Resource = ["arn:aws:s3:::${var.artifacts_bucket}/vector_db/*"]
       },
       {
@@ -135,16 +125,7 @@ resource "aws_iam_role_policy" "gha_deploy" {
         Sid      = "ReadTfstate"
         Effect   = "Allow"
         Action   = ["s3:GetObject"]
-        Resource = ["arn:aws:s3:::${var.artifacts_bucket}/${var.tfstate_key}"]
-      },
-      {
-        Sid    = "ReadIngestInputs"
-        Effect = "Allow"
-        Action = ["s3:GetObject"]
-        Resource = [
-          "arn:aws:s3:::${var.artifacts_bucket}/knowledge_base/*",
-          "arn:aws:s3:::${var.artifacts_bucket}/models/*"
-        ]
+        Resource = ["arn:aws:s3:::${var.tfstate_bucket}/${var.tfstate_key}"]
       },
       {
         Sid      = "WriteVectorDB"

@@ -36,7 +36,6 @@ concurrency:
 
 env:
   AWS_REGION: us-east-2
-  ARTIFACTS_BUCKET: anybuddy-artifacts
   TFSTATE_KEY: tfstate/anybuddy.tfstate
 
 jobs:
@@ -61,7 +60,7 @@ jobs:
         with:
           aws-region: ${{ env.AWS_REGION }}
           role-arn: ${{ vars.AWS_ROLE_ARN }}
-          artifacts-bucket: ${{ env.ARTIFACTS_BUCKET }}
+          tfstate-bucket: ${{ vars.TFSTATE_BUCKET }}
           tfstate-key: ${{ env.TFSTATE_KEY }}
 
       # -----------------------------------------------------------------------
@@ -83,4 +82,5 @@ jobs:
             --tags vector-db \
             -e instance_id=${{ steps.ec2.outputs.instance_id }} \
             -e ecr_registry=${{ steps.ec2.outputs.ecr_registry }} \
+            -e artifacts_bucket=${{ steps.ec2.outputs.artifacts_bucket }} \
             -e refresh_index=true

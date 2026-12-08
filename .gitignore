@@ -45,3 +45,7 @@ __pycache__/
 .venv/
 venv/
 tests/performance/locustest/
+
+# Los escribe infra/terraform/bootstrap: dicen dónde está el bucket del estado de ESTA cuenta.
+infra/terraform/backend.hcl
+infra/terraform/bootstrap/backend.tf

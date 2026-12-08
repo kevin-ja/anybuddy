@@ -51,7 +51,7 @@ services:
     restart: unless-stopped
 
   api:
-    image: 176285591978.dkr.ecr.us-east-2.amazonaws.com/anybuddy-api:latest
+    image: {{ ecr_registry }}/anybuddy-api:latest
     container_name: anybuddy-api
     ports:
       # Solo loopback: el SG no tiene ingress, pero atarlo a 127.0.0.1 evita
@@ -74,7 +74,7 @@ services:
     restart: unless-stopped
 
   bot:
-    image: 176285591978.dkr.ecr.us-east-2.amazonaws.com/anybuddy-bot:latest
+    image: {{ ecr_registry }}/anybuddy-bot:latest
     container_name: anybuddy-bot
     # Sin command override: el CMD del Dockerfile ya lanza el bot.
     env_file:

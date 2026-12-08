@@ -8,6 +8,11 @@ variable "artifacts_bucket" {
   type        = string
 }
 
+variable "tfstate_bucket" {
+  description = "Bucket del estado de Terraform."
+  type        = string
+}
+
 variable "github_repo" {
   description = "owner/repo autorizado a asumir el rol de CI/CD vía OIDC (ej. kevin-ja/anybuddy)."
   type        = string
@@ -19,7 +24,7 @@ variable "ecr_repository_arns" {
 }
 
 variable "tfstate_key" {
-  description = "Key del tfstate dentro del bucket de artefactos. El workflow de deploy lo lee para sacar el instance_id y la URL de ECR, en vez de guardarlos como secrets."
+  description = "Key del tfstate dentro de tfstate_bucket. El workflow de deploy lo lee para sacar el instance_id y la URL de ECR, en vez de guardarlos como secrets."
   type        = string
 }
 

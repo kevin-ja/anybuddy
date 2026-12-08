@@ -60,10 +60,9 @@ concurrency:
 
 env:
   AWS_REGION: us-east-2
-  ARTIFACTS_BUCKET: anybuddy-artifacts
-  # Tiene que coincidir con el backend de infra/terraform/providers.tf y con
-  # var.tfstate_key. El bloque backend no admite variables, asi que el valor se
-  # repite a mano en los tres lados.
+  # Tiene que coincidir con var.tfstate_key de Terraform (la misma que escribe
+  # bootstrap en backend.hcl). El bucket del estado sale de la variable
+  # TFSTATE_BUCKET del repo: cambia de una cuenta de AWS a otra.
   TFSTATE_KEY: tfstate/anybuddy.tfstate
 
 jobs:
@@ -153,7 +152,7 @@ jobs:
         with:
           aws-region: ${{ env.AWS_REGION }}
           role-arn: ${{ vars.AWS_ROLE_ARN }}
-          artifacts-bucket: ${{ env.ARTIFACTS_BUCKET }}
+          tfstate-bucket: ${{ vars.TFSTATE_BUCKET }}
           tfstate-key: ${{ env.TFSTATE_KEY }}
 
       # -----------------------------------------------------------------------
@@ -178,4 +177,5 @@ jobs:
           ansible-playbook playbook.yml \
             --tags bootstrap,app \
             -e instance_id=${{ steps.ec2.outputs.instance_id }} \
-            -e ecr_registry=${{ steps.ec2.outputs.ecr_registry }}
+            -e ecr_registry=${{ steps.ec2.outputs.ecr_registry }} \
+            -e artifacts_bucket=${{ steps.ec2.outputs.artifacts_bucket }}

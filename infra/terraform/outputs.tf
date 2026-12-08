@@ -23,6 +23,11 @@ output "ecr_repository_urls" {
   value       = module.ecr.repository_urls
 }
 
+output "artifacts_bucket" {
+  description = "Bucket de artefactos (vector_db/ y buzón de Ansible). Los workflows de deploy lo leen de aquí."
+  value       = module.storage.bucket_name
+}
+
 output "gha_build_role_arn" {
   description = "ARN del rol que GitHub Actions asume vía OIDC (va en la variable AWS_ROLE_ARN del repo). Sirve para el build y para el deploy con Ansible."
   value       = module.iam.gha_build_role_arn

@@ -41,8 +41,9 @@
         that:
           - instance_id is defined and instance_id | length > 0
           - ecr_registry is defined and ecr_registry | length > 0
+          - artifacts_bucket is defined and artifacts_bucket | length > 0
         fail_msg: >-
-          Faltan instance_id y/o ecr_registry. Salen de `terraform output`:
+          Faltan instance_id, ecr_registry y/o artifacts_bucket. Salen de `terraform output`:
           terraform -chdir=../terraform output -raw instance_id
       tags: [always]
 

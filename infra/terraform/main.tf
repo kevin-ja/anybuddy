@@ -7,10 +7,24 @@
 #      SSM contra el EC2 para que Ansible entre por ahí, sin SSH ni puerto 22).
 # El rol de GitHub vivía antes dentro de ./modules/ecr; se mudó aquí porque ya no
 # es solo de ECR.
+data "aws_caller_identity" "current" {}
+
+locals {
+  account_id       = data.aws_caller_identity.current.account_id
+  artifacts_bucket = var.artifacts_bucket != "" ? var.artifacts_bucket : "${var.project}-artifacts-${local.account_id}"
+  tfstate_bucket   = var.tfstate_bucket != "" ? var.tfstate_bucket : "${var.project}-tfstate-${local.account_id}"
+}
+
+module "storage" {
+  source      = "./modules/storage"
+  bucket_name = local.artifacts_bucket
+}
+
 module "iam" {
   source              = "./modules/iam"
   project             = var.project
-  artifacts_bucket    = var.artifacts_bucket
+  artifacts_bucket    = module.storage.bucket_name
+  tfstate_bucket      = local.tfstate_bucket
   github_repo         = var.github_repo
   ecr_repository_arns = module.ecr.repository_arns
   tfstate_key         = var.tfstate_key
