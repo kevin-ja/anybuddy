@@ -12,8 +12,8 @@ name: ingest
 #
 # CORRE EN EL RUNNER, NO EN EL EC2 (cambiado el 19/08).
 # Antes entraba al EC2 por SSM y lanzaba el contenedor ahi. No entraba: en los
-# 2 GB de la caja conviven Chroma, la api con su reranker y el bot, y la
-# ingesta cargando el modelo de embeddings los desbordaba. Se quedaba sin
+# 2 GB que tenia entonces la caja (t3.small) convivian Chroma, la api con su
+# reranker y el bot, y la ingesta cargando el modelo de embeddings los desbordaba. Se quedaba sin
 # memoria, moria el agente de SSM y se llevaba puesto al bot (17 y 18/08).
 # El runner tiene 16 GB para la ingesta sola y sale $0 porque el repo es
 # publico. La caja de produccion ya no se toca durante la ingesta.
@@ -61,7 +61,7 @@ jobs:
   ingest:
     runs-on: ubuntu-latest
 
-    # Vectorizar tarda ~15-20 min y bajar la imagen suma unos 3. El techo esta
+    # Vectorizar tarda ~2 min (1m53s el 19/08) y bajar la imagen unos 3. El techo esta
     # para que un cuelgue no se coma horas de runner en silencio.
     timeout-minutes: 60
 
@@ -112,8 +112,8 @@ jobs:
         run: docker pull ${{ steps.login-ecr.outputs.registry }}/anybuddy-ingestion:latest
 
       # -----------------------------------------------------------------------
-      # En primer plano y sin async: aca no hay sesion SSM que se corte a los
-      # 20 min, asi que el contenedor puede tardar lo que tarde y su salida
+      # En primer plano y sin async: aca no hay sesion SSM que se pueda
+      # cortar, asi que el contenedor puede tardar lo que tarde y su salida
       # llega derecho al log.
       #
       # Las credenciales van explicitas con -e. En el EC2 boto3 las descubria

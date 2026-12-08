@@ -52,7 +52,7 @@ variable "ami_id" {
 }
 
 variable "instance_type" {
-  description = "Tipo de EC2 que corre ingesta + servicios (compose)."
+  description = "Tipo de EC2 que corre los servicios (compose: vector-db, api y bot). La ingesta corre en el runner de GitHub."
   type        = string
   default     = "t3.small"
 }

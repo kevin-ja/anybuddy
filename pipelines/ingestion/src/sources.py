@@ -1,5 +1,5 @@
 """
-Segun el entorno (local vs prod) resuelve rutas donde se almacenarn los inputs 
+Segun el entorno (local vs prod) resuelve rutas donde se almacenan los inputs 
 de la Ingestion:
 - Modelo de embedding (siempre del mismo bucket S3, centralizado)
 - knowledge_base: faqs.txt (local: disco; prod: S3)

@@ -1,6 +1,6 @@
 # Config del deploy. Todo lo de aca es NO secreto y esta versionado a proposito.
 # 
-# Aqui se asignanvalores por defecto a las variables que no dependen de la infra ni de secretos.
+# Aqui se asignan valores por defecto a las variables que no dependen de la infra ni de secretos.
 
 aws_region: us-east-2
 project: anybuddy

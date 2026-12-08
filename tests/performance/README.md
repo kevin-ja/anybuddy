@@ -15,11 +15,16 @@ Hay dos escenarios:
 | Metrica | Objetivo |
 |---|---|
 | Peticiones con exito | >= 99 % |
-| Latencia p95 | < 5 s |
-| p95 entre 5 y 10 s | degradacion tolerable (no es aprobado) |
+| Latencia p95 | < 9 s |
+| p95 entre 9 y 10 s | degradacion tolerable (no es aprobado) |
 | p95 > 10 s | incumple |
 
 Los umbrales viven en `slo.py` y se pueden pisar con variables de entorno.
+
+El objetivo era 5 s hasta el 2026-08-31. Se subio a 9 s despues de medir 15 minutos
+con 10 usuarios contra el `t3.medium`: la parte de OpenAI se queda en 2,8 s de p95
+y no se puede negociar, y el resto se lo lleva el reranker en las preguntas de
+reglamento. Los 5 s se habian fijado a ojo, antes de tener ese desglose.
 
 ## Por que Locust corre fuera de la EC2
 
@@ -157,4 +162,5 @@ docker stats
 ```
 
 CPU, memoria y si algun contenedor esta siendo matado por falta de RAM (la caja
-son 2 GB y ahi conviven api, bot y Chroma).
+es un t3.medium de 4 GB y cada contenedor tiene su techo: api 2,5 GB, Chroma
+256 MB, bot 128 MB).

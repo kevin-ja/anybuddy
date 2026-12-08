@@ -260,7 +260,7 @@
       changed_when: true
       tags: [app]
 
-    - name: Levantar los 3 contenedores (vector-db, app, discord-bot)
+    - name: Levantar los 3 contenedores (vector-db, api, bot)
       ansible.builtin.command:
         cmd: docker compose -f {{ app_dir }}/docker-compose.prod.yml up -d
       register: compose_up

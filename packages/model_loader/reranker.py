@@ -1,4 +1,4 @@
-"""Download and use of the reranker model.
+"""Download of the reranker model.
 
 Same pattern as ``embedding.py``: the download mechanics live in ``storage.py``
 and this module is agnostic to the infrastructure. The source (``bucket`` and

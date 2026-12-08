@@ -12,14 +12,15 @@ La lógica del flujo esta plasmado en **`ingest.py`**
 
 1. **Resuelve los inputs** (`sources.py`): Se asegura de tener el `faqs.txt` y el
    modelo de embedding a disposición.
-2. **Chunking**: Divide el documento en fragmentos pequeños
-   bajo la sgte jerarquia: párrafos → líneas → oraciones.
+2. **Chunking**: Divide el documento en fragmentos de hasta 500 caracteres (50 de solape)
+   bajo la sgte jerarquia: párrafos → líneas → oraciones → palabras y, como último
+   recurso, caracteres.
 3. **Vectoriza**: pasa cada fragmento por el modelo de embedding y obtiene un
    vector por fragmento.
 4. **Guarda en ChromaDB**: Genera la DB vectorial, esto es, escribe los vectores en `chroma_storage/`.
 5. **Publica el output** (`sinks.py`): en local lo deja en `chroma_storage/`; en
-   producción comprime esa carpeta a `.tar.gz` y la sube a S3 (el entregable final
-   que consume `api/`).
+   producción comprime esa carpeta a `.tar.gz` y la sube a S3 (el entregable final,
+   que `deploy-db-vector.yml` instala en el EC2 para que Chroma lo sirva).
 
 
 ```
@@ -30,7 +31,7 @@ La lógica del flujo esta plasmado en **`ingest.py`**
 └──────────────┘  ├────────▶│ 1. chunking text   │───▶│ chroma_storage  │──▶│ S3 (.tar.gz)  │
 ┌──────────────┐  │         │ 2. vectoriza       │    │   (Vector DB)   │   │ solo en prod  │
 │ modelo de    │──┘         │ 3. guarda          │    └─────────────────┘   └──────────────┘
-│ embedding    │            └────────────────────┘      (sources.py)          (sinks.py)
+│ embedding    │            └────────────────────┘      (ingest.py)           (sinks.py)
 └──────────────┘                                         siempre local         prod: sube
 ```
 
@@ -48,8 +49,8 @@ Una sola variable manda: **`APP_ENV`** (en `config.py`).
 
 - *[^1]* El **modelo** es un binario fijo que no se modifica (puede reemplazarse 
 pero no modificarse), Por lo tanto se baja siempre del mismo lugar (Bucket S3). 
-Así no hay dos caminos que mantener. Es **idempotente**: si ya está en tu 
-`.models_cache/`, no lo vuelve a bajar.
+Así no hay dos caminos que mantener. Es **idempotente**: si ya está en 
+`models/` (`MODEL_CACHE_DIR`), no lo vuelve a bajar.
 - *[^2]* El **`faqs.txt`** Normalmente SI es editable, por lo que en local lo 
 lees de tu disco; solo en producción viene de S3.
 
@@ -61,20 +62,24 @@ pipelines/ingestion/
 │   ├── config.py     # toda la configuración (APP_ENV, rutas, buckets S3)
 │   ├── sources.py    # SOURCE: decide de dónde salen los inputs (local vs S3)
 │   ├── sinks.py      # SINK: comprime la DB vectorial y la sube a AWS S3 (solo prod)
-│   ├── utils.py      # compresión .tar.gz: compress_dir / extract_tar
+│   ├── utils.py      # compresión .tar.gz: compress_dir
 │   ├── ingest.py     # el pipeline: trocea, vectoriza, guarda y publica
-│   ├── requirements.txt # dependencias principales
-│   └── requirements.in # dependencias principales y secundarias
+│   ├── requirements.txt # todas las dependencias, con versión fija (sale del .in)
+│   └── requirements.in # solo las dependencias directas
 ├── knowledge_base/   # ARTIFACT: local: faqs.txt - (gitignored: no versionado) [^3]
-├── .models_cache/    # ARTIFACT: local: model embedding - (gitignored: no versionado) [^3]
+├── models/           # ARTIFACT: local: modelo de embedding (MODEL_CACHE_DIR) [^4]
 ├── chroma_storage/   # ARTIFACT: local: base vectorial - (gitignored: no versionado) [^3]
-├── .env              # SECRETS : secretos/config - (gitignored: no versionado) [^3]
-└── .env.example      # plantilla de .env
+├── run_local.sh      # build + ingesta en local, con el índice montado en el host
+└── .env              # SECRETS : secretos/config - (gitignored: no versionado) [^3]
 ```
 
-- *[^3]* **Están en `.gitignore` a propósito.** Los tres directorios de datos son
+- *[^3]* **Están en `.gitignore` a propósito.** `knowledge_base/` y `chroma_storage/` son
 artefactos (data y binarios) que en producción viven en S3, no en el repo; el
-`.env` se ignora por contener secretos.
+`.env` se ignora por contener secretos. No hay `.env.example` propio: la plantilla es
+la sección `INGESTION` de `.env.local.example`, en la raíz del repo.
+- *[^4]* ⚠️ `models/` **no** está ignorado: el `.gitignore` apunta a `.models_cache/`, un
+nombre viejo. Solo aparece si se corre la ingesta fuera de Docker; dentro del contenedor
+el modelo se descarga en la imagen y se pierde con `--rm`.
 
 
 ### ¿De dónde sale la descarga del modelo?
@@ -85,7 +90,7 @@ necesita. Este pipeline solo lo llama:
 
 
 ```python
-ensure_embedding_model(cache_dir, bucket=..., key=...)
+ensure_embedding_model(cache_dir, bucket=..., key=..., region=...)
 ```
 
 * `config.py` (de este pipeline) decide **qué** bucket y **qué** modelo;
@@ -114,7 +119,7 @@ distinto:
 1. **El modelo de embedding → siempre de S3.**
    Llama a `ensure_embedding_model(...)` (del paquete `model_loader`), pasándole el
    bucket y la key que vienen de `config.py`. Es idempotente: si ya está en
-   `.models_cache/`, no baja nada. Esto es igual en local y en producción.
+   `models/`, no baja nada. Esto es igual en local y en producción.
 
 2. **El `faqs.txt` → depende del entorno** (`_resolve_knowledge()`):
    - `APP_ENV=local`: verifica que el archivo exista en disco. Si no está, **falla
@@ -132,8 +137,8 @@ distinto:
    - **`APP_ENV=local`**: no se sube nada. La DB se queda en `chroma_storage/`, lista
    para iterar. `publish_outputs()` devuelve `None`.
    - **`APP_ENV=production`**: el `chroma_storage/` **no es el entregable final**; el
-   entregable es ese índice comprimido y publicado en S3, listo para que `api/` lo
-  consuma. Devuelve la **URI `s3://`** del artefacto publicado.
+   entregable es ese índice comprimido y publicado en S3, listo para que
+  `deploy-db-vector.yml` lo instale en el EC2. Devuelve la **URI `s3://`** del artefacto publicado.
 
 
 ## Cómo se relacionan los scripts entre sí
@@ -191,50 +196,51 @@ de `ingest.py`, y viceversa. Cada pieza se entiende y se prueba por separado.
 
 ## como correrlo
 
-### context build
-``` bash
-cd /Users/kevinjesusapari/CodeHub/anybuddy_2.0        # ← contexto = deberia ser la raíz
+### local: `run_local.sh` (el camino normal)
 
-docker build \
-  -f pipelines/ingestion/Dockerfile \                 # ← dónde está el Dockerfile
-  -t anybuddy-ingestion \
-  .                                                    # ← el "." = build context = raíz
-
-
-- "." (context) = qué archivos puede ver Docker
-- "-f" = qué receta usar → el Dockerfile dentro de ingestion/
+```bash
+pipelines/ingestion/run_local.sh
 ```
 
-### local 
-#### 1. Construir la imagen
+Se puede lanzar desde cualquier carpeta: el script se mueve solo a la raíz del repo, que
+es el contexto de build (el Dockerfile copia `pipelines/` y `packages/`). Hace tres cosas:
 
-Desde la raíz del repo
+1. crea la carpeta del índice en el host (`pipelines/ingestion/chroma_storage`, o
+   `HOST_DB_PATH` si se define);
+2. construye la imagen `anybuddy-ingestion`;
+3. la corre con `--env-file pipelines/ingestion/.env` y esa carpeta montada en
+   `/data/chroma_storage`.
 
-cd /Users/kevinjesusapari/CodeHub/anybuddy_2.0
+El montaje es lo que importa: en `APP_ENV=local` el índice no se sube a ningún lado, así
+que sin `-v` quedaría dentro del contenedor y `--rm` lo borraría al terminar.
 
-docker build \
-  -f pipelines/ingestion/Dockerfile \
-  -t anybuddy-ingestion \
-  .
+Ojo: la carpeta del host sobrevive entre corridas y la ingesta usa `add()` con ids
+`chunk_0..N`. Hay que vaciarla antes de volver a ingestar.
 
-#### 2. Levantar el contenedor con el .env
+### a mano
 
-El flag es --env-file. Ahí van las credenciales AWS + el resto de config:
+Desde la raíz del repo:
 
-docker run --rm \
-  --env-file pipelines/ingestion/.env \
-  anybuddy-ingestion
-
-- --rm → borra el contenedor al terminar (es un job, no un servicio).
-- --env-file → inyecta cada línea CLAVE=valor del .env como variable de entorno dentro del contenedor. Así boto3 encuentra AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY por la credential chain.
-
-alternativamente
+```bash
+docker build -f pipelines/ingestion/Dockerfile -t anybuddy-ingestion .
 
 docker run --rm \
   --env-file pipelines/ingestion/.env \
-  -e APP_ENV=production \
+  -v "$(pwd)/pipelines/ingestion/chroma_storage:/data/chroma_storage" \
   anybuddy-ingestion
-(el -e sobreescribe lo que venga del .env).
+```
+
+- `.` es el build context (qué archivos ve Docker); `-f` dice qué Dockerfile usar.
+- `--rm` borra el contenedor al terminar (es un job, no un servicio).
+- `--env-file` inyecta cada línea `CLAVE=valor` del `.env`. Ahí van también
+  `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, que boto3 encuentra solo.
+
+Para probar el camino de producción (sube a S3) se pisa el modo, y hace falta
+`VECTOR_DB_S3_BUCKET` en el `.env`:
+
+```bash
+docker run --rm --env-file pipelines/ingestion/.env -e APP_ENV=production anybuddy-ingestion
+```
 
 ----
 
@@ -267,5 +273,4 @@ Loading weights: 100%|██████████| 199/199 [00:00<00:00, 1565
 🧬 Generando vectores para 24 fragmentos...
 🗄️ Conectando al almacenamiento local de ChromaDB...
 ✅ ¡Ingesta completada!
-📤 Publicando el indice vectorial en S3...
 📁 output local listo en /data/chroma_storage (no se sube a S3)

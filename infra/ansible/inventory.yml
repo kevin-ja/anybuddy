@@ -28,8 +28,8 @@ all:
       # para elegir el prefijo: la policy de IAM tiene que abrirse a "i-*/*".
       ansible_aws_ssm_bucket_name: "{{ artifacts_bucket }}"
 
-      # El conector corta la sesion tras 60s SIN SALIDA (su default). El pull de
-      # la imagen de api son ~6.5 GB y mientras baja una capa grande no imprime
+      # El conector corta la sesion tras 60s SIN SALIDA (su default). La imagen
+      # de api pesa ~3 GB comprimida y mientras baja una capa grande no imprime
       # nada, asi que el silencio se interpreta como caja caida. 30 min da aire
       # de sobra sin dejar un job colgado para siempre.
       ansible_aws_ssm_timeout: 1800

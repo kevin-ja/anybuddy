@@ -3,7 +3,7 @@ from fastapi import FastAPI, HTTPException
 from langchain_core.messages import ToolMessage
 from pydantic import BaseModel
 
-from app.agent.graph import anybuddy_graph  # <-- CAMBIÓ AQUÍ (Agregamos "app.")
+from app.agent.graph import anybuddy_graph
 from app.agent.tools import KNOWLEDGE_BASE_ERROR_PREFIX
 from app.timing import RequestTimer
 

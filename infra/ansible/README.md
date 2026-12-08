@@ -5,7 +5,6 @@
 | Archivo | Que es |
 |---|---|
 | `playbook.yml` | Los DOS deploys, separados por tags de Ansible. Idempotente: la primera corrida hace de bootstrap, las siguientes traen de ECR la imagen publicada y recrean los contenedores si cambio. |
-| `ingest.yml` | La ingesta. Corre la imagen `anybuddy-ingestion` en la caja (`docker run --rm`), que vectoriza el knowledge base y publica el indice en S3. Lo llama el workflow `.github/workflows/ingest.yml`. |
 | `inventory.yml` | El inventario. Una sola caja, alcanzada por SSM (no por SSH). |
 | `group_vars/all.yml` | Config no secreta, versionada. |
 | `ansible.cfg` | Config de Ansible. Solo se lee si se invoca desde este directorio. |
@@ -26,7 +25,7 @@ Chroma montaba otra y seguia sirviendo el indice viejo con el job en verde.
 
 | Invocacion | Quien la usa | Que corre |
 |---|---|---|
-| `--tags bootstrap,app` | `deploy-app.yml` | Prepara la caja (Docker, `/opt/anybuddy`, `.env.prod`, login en ECR) y levanta los contenedores con las imagenes nuevas. |
+| `--tags bootstrap,app` | `deploy-app.yml` | Prepara la caja (Docker, `/opt/anybuddy`, `.env.prod`, login en ECR) y levanta los contenedores con las imagenes nuevas. Antes del pull comprueba que haya `min_gb_libres` en disco; despues borra la imagen vieja. |
 | `--tags vector-db` + `-e refresh_index=true` | `deploy-db-vector.yml` | Baja el indice de S3 y recrea **solo** `vector-db`. No toca api ni bot. |
 | sin `--tags` | a mano | Todo junto. |
 
@@ -37,8 +36,9 @@ Se hizo con tags y no con dos playbooks separados para no duplicar el bloque de
 bootstrap ni el de checking, que son identicos en los dos casos.
 
 **El orden importa:** `deploy-app.yml` tiene que correr primero en una caja nueva,
-porque es el unico que hace el bootstrap. Si `deploy-db-vector.yml` o la ingesta
-llegan antes, fallan con un mensaje claro pidiendo que se corra el deploy de la app.
+porque es el unico que hace el bootstrap. Si `deploy-db-vector.yml` llega antes,
+falla con un mensaje claro pidiendo que se corra el deploy de la app. La ingesta
+(`ingest.yml`) no entra a la caja, asi que el orden no le afecta.
 
 ## No hay bootstrap aparte
 
@@ -76,9 +76,9 @@ lo lee de la variable de entorno del mismo nombre. Se pasa por entorno y no por
 
 En la caja queda en `/opt/anybuddy/.env.prod` con permisos `0600`.
 
-Su contenido es el de `.env.prod.example` de la raiz del repo, **menos**
-`AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY`: en AWS las credenciales salen del
-instance profile del EC2, no de variables de entorno. Y `CHROMA_HOST` es
+Su contenido sigue la plantilla `.env.prod.example` de la raiz del repo. No lleva
+`AWS_ACCESS_KEY_ID` ni `AWS_SECRET_ACCESS_KEY`: en la caja las credenciales salen
+del instance profile del EC2, y en la ingesta el workflow las pasa con `-e`. Y `CHROMA_HOST` es
 `vector-db` (el nombre del servicio de compose), no `localhost`.
 
 ## Correrlo a mano

@@ -3,7 +3,7 @@ name: anybuddy-assistant-v2.0
 # Compose de PRODUCCIÓN. Es una plantilla: Ansible la renderiza al copiarla, así
 # que lo que se edita acá NO es lo que corre en la caja hasta el próximo deploy.
 # Termina en el EC2, en /opt/anybuddy/docker-compose.prod.yml, junto a .env.prod y
-# fetch_vector_db.sh. Se usa con UN solo -f (los documentos SSM lo invocan así):
+# fetch_vector_db.sh. Se usa con UN solo -f (así lo invoca el playbook):
 #   docker compose -f /opt/anybuddy/docker-compose.prod.yml pull
 #   docker compose -f /opt/anybuddy/docker-compose.prod.yml up -d
 #

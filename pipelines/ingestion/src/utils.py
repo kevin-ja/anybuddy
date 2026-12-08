@@ -1,7 +1,8 @@
 """
 Utilidades AGNOSTICAS de compresion. No saben nada de S3 ni de la ingesta:
-solo empaquetan/desempaquetan directorios en .tar.gz. Reusables por cualquier
-parte del pipeline (es el espejo de lo que model_loader hace al traer modelos).
+solo empaquetan un directorio en .tar.gz. La extraccion del otro lado la hace
+fetch_vector_db.sh en el EC2 (es el espejo de lo que model_loader hace al traer
+modelos).
 """
 
 import tarfile

@@ -78,9 +78,9 @@ runs:
     # El id de la instancia no se hardcodea: sale del tfstate, asi que si el
     # EC2 se recrea los workflows siguen andando sin tocar nada en GitHub.
     #
-    # Se baja el objeto con "aws s3 cp" en vez de usar "terraform output" a
-    # proposito: el backend S3 de Terraform necesita s3:ListBucket sobre el
-    # prefijo tfstate/ para inicializarse, y la policy del runner no lo tiene.
+    # Se baja el objeto con "aws s3 cp" en vez de usar "terraform output": asi
+    # el runner no instala Terraform ni inicializa el backend (que ademas pide
+    # s3:ListBucket) solo para leer dos valores.
     - name: Leer los datos de la infra desde el tfstate
       id: infra
       shell: bash

@@ -42,7 +42,7 @@ resource "aws_subnet" "public" {
 }
 
 # Define las reglas de navegación para la red. En este caso, establece que todo
-#  el tráfico hacia Internet (0.0.0.0/
+# el tráfico hacia Internet (0.0.0.0/0) salga por el internet gateway.
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
 

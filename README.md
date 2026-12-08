@@ -1,5 +1,16 @@
 # anybuddy 2.0
 
+## Casuísticas de CI/CD — resumen
+
+| Casuística | Parte afectada | Workflow | Qué hace | Resultado |
+|---|---|---|---|---|
+| **1 · Cambia código de api o bot** | Servicio: api y bot | `build-app.yml` → `deploy-app.yml` | Construye la imagen de api y/o bot y la despliega en el EC2 | api y bot nuevos. La ingesta no corre y la base de datos vectorial no se toca |
+| **2 · Cambia código de la ingesta** | Ingesta: procesador de ingesta | `build-ingest.yml` → `ingest.yml` → `deploy-db-vector.yml` | Construye la imagen, la corre en el runner y baja la base al EC2 | Base de datos vectorial nueva en S3 y sirviendo en el EC2. api y bot no se enteran |
+| **3 · Cambia el `faqs.txt`** | Ingesta: fuente de conocimiento | `ingest.yml` (a mano) → `deploy-db-vector.yml` | Corre la imagen `:latest` que ya estaba con el `faqs.txt` nuevo, sin build, y baja la base al EC2 | Base de datos vectorial nueva en S3 y sirviendo en el EC2 |
+| **4 · Cambian app e ingesta en el mismo push** | Los dos sistemas | `build-app.yml` y `build-ingest.yml` en paralelo, luego cada uno su cadena | Despliega la app primero; la ingesta corre en paralelo y la base llega al final | api, bot y base de datos vectorial nuevos. Si la ingesta falla, la app ya quedó desplegada |
+
+Cada caso está explicado paso a paso más abajo, en "Flujo CI/CD — casuísticas".
+
 ## Flujo CI/CD — vista general
 
 Todo el pipeline se entiende con una distinción, y conviene tenerla clara antes de mirar
@@ -59,7 +70,8 @@ Para la ingesta hay un paso en el medio que ningún `up -d` puede deducir:
    Siempre por SSM, sin SSH y sin puertos de entrada.
 
    ingest.yml NO entra: corre el contenedor en el propio runner de GitHub.
-   La caja tiene 2 GB y la ingesta no cabía ahí junto a api, bot y Chroma.
+   Se mudó ahí cuando la caja era un t3.small de 2 GB y no cabía junto a
+   api, bot y Chroma.
 ```
 
 
@@ -83,7 +95,6 @@ si hubo cambios en apps/api/ o apps/bot/ (Github)
    │
    ▼ 
 build-app.yml (Github Actions)
-   └─ se crea las imagenes de apps/ y/o bot/
    ├─ job changes  → compara con el commit anterior
    │                 → matriz: [api], [bot] o las dos
    └─ job build    → OIDC → login en ECR
@@ -103,8 +114,11 @@ deploy-app.yml (Ansible)
         · copia el compose y fetch_vector_db.sh, escribe .env.prod (0600)
         · login en ECR con el instance profile
         · el índice: SOLO lo baja si la carpeta no existía
+        · mide el disco: si quedan menos de 8 GB libres, prune; si aun así
+          no entra la imagen nueva, para con un mensaje claro
         · docker compose pull   → trae el :latest nuevo
         · docker compose up -d  → el ID de imagen cambió → recrea api y/o bot
+        · docker image prune -f → borra la imagen vieja, que quedó sin uso
         · docker compose ps + df -h
 ```
 
@@ -139,7 +153,7 @@ Si hubo cambios en pipelines/ingestion/
    │
    ▼
 [deploy-db-vector.yml] (Ansible)
-   ├─ crea el contenedor vector-db (usa ec2)
+   ├─ toma el grupo de concurrencia "ec2" (si hay algo corriendo, espera)
    └─ ansible-playbook playbook.yml --tags vector-db -e refresh_index=true
         · fetch_vector_db.sh: baja el .tar.gz, extrae en .new,
           renombra la actual a .old y .new pasa a ser chroma_storage

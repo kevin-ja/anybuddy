@@ -12,7 +12,8 @@ name: deploy-app
 # Este workflow es ademas el BOOTSTRAP de la caja: instala Docker, escribe
 # /opt/anybuddy y deja el .env.prod. Por eso corre con las etiquetas
 # "bootstrap,app". Es el que tiene que correr PRIMERO en un EC2 recien creado:
-# deploy-db-vector.yml e ingest.yml dan por hecho que ya paso por aca.
+# deploy-db-vector.yml da por hecho que ya paso por aca (ingest.yml no entra a
+# la caja, asi que no depende de esto).
 # ============================================================================
 
 on:
@@ -39,7 +40,7 @@ on:
 # ============================================================================
 # Grupo "ec2", COMPARTIDO con deploy-db-vector.yml.
 #
-# Son dos workflows que entran a la misma caja, y es un t3.small con 2 GB de
+# Son dos workflows que entran a la misma caja, y es un t3.medium con 4 GB de
 # RAM y 20 GB de disco. Los dos a la vez se pisan los archivos de
 # /opt/anybuddy: uno reescribe el .env.prod mientras el otro recrea un
 # contenedor que lo esta leyendo. Con un solo grupo hacen fila en vez de
@@ -141,8 +142,8 @@ jobs:
       contents: read
 
     steps:
-      # El repo se necesita por el playbook y por files/ (el compose y el
-      # script que Ansible copia a la caja).
+      # El repo se necesita por el playbook, templates/ y files/ (el compose
+      # y el script que Ansible copia a la caja).
       - name: Checkout del repo
         uses: actions/checkout@v4
 

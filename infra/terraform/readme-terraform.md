@@ -2,13 +2,12 @@
 
 Terraform define la infraestructura de AWS como código y la crea automáticamente. Esto la hace repetible, versionable y fácil de modificar o recrear, sin configurar recursos manualmente.
 
-la organización esta hecha en módulos, donde cada uno se encarga de una responsabilidad específica.
+La organización está hecha en módulos, donde cada uno se encarga de una responsabilidad específica.
 
 - Un módulo se encarga de la **red**.
 - Otro se encarga de los **permisos** (los del servidor y los de GitHub Actions).
 - Otro se encarga del **servidor**.
 - Otro se encarga del **registro de imágenes** (los 3 repos de ECR).
-- Otro se encarga de la infra que se necesita para los **eventos**
 
 La **raíz** (`infra/terraform/main.tf`) es el orquestrador: no crea recursos por su
 cuenta, sino que **llama a los módulos**, les pasa los datos que necesitan y **conecta la
@@ -52,7 +51,7 @@ infra/terraform/
 ├── providers.tf      # con qué nube hablar y dónde guardar la "memoria" (estado)
 ├── variables.tf      # las "perillas" configurables (región, tamaños, CIDRs...)
 ├── terraform.tfvars  # los valores concretos de esas perillas
-├── main.tf           # el director: consulta la AMI y llama a los módulos
+├── main.tf           # el director: llama a los módulos y los conecta
 ├── outputs.tf        # los datos que Terraform imprime al terminar (IDs, IP, ARN, repos ECR)
 └── modules/
     ├── network/      # VPC + subnet pública + internet gateway + rutas
@@ -76,7 +75,7 @@ Configura el provider de AWS (región y autenticación mediante variables de ent
 variables.tf define las variables configurables (región, tipo de EC2, red, disco, etc.), mientras que terraform.tfvars les asigna los valores concretos que Terraform utilizará al desplegar la infraestructura.
 
 ### `main.tf`
-Primero consulta información existente en AWS (como la última imagen de Amazon Linux 2023) y luego coordina los módulos, pasándoles la información que necesitan para trabajar juntos (por ejemplo, la red creada por un módulo es utilizada por el servidor creado por otro)
+No consulta nada en AWS por su cuenta (la AMI viene fijada a mano en `terraform.tfvars`, ver §4): coordina los módulos, pasándoles la información que necesitan para trabajar juntos (por ejemplo, la red creada por un módulo es utilizada por el servidor creado por otro)
 
 ### `outputs.tf`
 Cuando Terraform termina, imprime datos útiles para los siguientes pasos:
@@ -86,8 +85,8 @@ el `compose.prod`) y `gha_build_role_arn` (el ARN que va en la variable `AWS_ROL
 repo de GitHub).
 
 **Estos outputs no son decorativos: son la fuente de verdad del workflow de deploy.** En vez
-de copiar el `instance_id` y la URL de ECR a GitHub Secrets a mano, los workflows los leen con
-`terraform output` desde el tfstate. Si mañana se recrea la EC2, el ID nuevo se propaga solo;
+de copiar el `instance_id` y la URL de ECR a GitHub Secrets a mano, los workflows los leen
+directamente del tfstate en S3 (`aws s3 cp` + `jq`, en la acción `ec2-access`). Si mañana se recrea la EC2, el ID nuevo se propaga solo;
 con secrets habría que acordarse de ir a editarlos.
 
 Ojo con dónde quedan: Terraform los **imprime**, no los exporta. No se meten en el entorno de
@@ -129,7 +128,8 @@ van separadas:
 - una **política de S3 mínima**: **leer** de `knowledge_base/`, `models/` y `vector_db/`,
   y **escribir** solo en `vector_db/` (nada más),
 - **read/write en `i-*/`**: el buzón por el que Ansible le pasa ficheros (ver abajo),
-- el permiso **SSM** (`AmazonSSMManagedInstanceCore`) para poder administrar el EC2 sin SSH, y
+- el permiso **SSM** (`AmazonSSMManagedInstanceCore`) para poder administrar el EC2 sin SSH,
+- `AmazonEC2ContainerRegistryReadOnly`, para hacer `docker pull` de ECR, y
 - un **instance profile**, que es el envoltorio con el que ese rol se "engancha" a un EC2.
 
 **B) El rol `anybuddy-gha-build`** — lo que GitHub Actions puede hacer. Lo asume el runner por
@@ -142,11 +142,15 @@ está limitada a tu repo (`repo:kevin-ja/anybuddy:*`). Lleva dos políticas:
   - `s3:GetObject` sobre `knowledge_base/` y `models/`, y `s3:PutObject` sobre
     `vector_db/`: desde el 19/08 la ingesta corre en el runner, así que las mismas
     lecturas y escrituras que antes hacía el rol del EC2 ahora las hace también este.
-    No se le sacaron a la caja: `deploy-db-vector` sigue bajando el índice desde ahí;
+    Al rol del EC2 no se le quitaron: la caja sigue leyendo `vector_db/`
+    (`fetch_vector_db.sh`) y `models/` (la api baja sus modelos). Leer `knowledge_base/` y
+    escribir en `vector_db/` son restos de cuando la ingesta corría en la caja;
   - `ssm:StartSession` **acotado por tag** (`Role = anybuddy-app`) más los documentos
     `AWS-StartSSHSession` y `SSM-SessionManagerRunShell`;
-  - `ssm:TerminateSession` / `ResumeSession` / `DescribeInstanceInformation`;
-  - read/write en el prefijo `i-*/` de S3.
+  - `ssm:TerminateSession` / `ResumeSession` / `DescribeInstanceInformation` /
+    `GetConnectionStatus`;
+  - read/write en el prefijo `i-*/` de S3, más `s3:ListBucket` y `s3:GetBucketLocation`
+    sobre el bucket, que el conector de Ansible necesita para ubicarlo.
 
 > **Por qué el `StartSession` va por tag y no por el ARN de la instancia.** Sería más preciso
 > apuntar al ARN, pero no se puede: `compute` ya depende de `iam` para el instance profile, así
@@ -168,12 +172,14 @@ está limitada a tu repo (`repo:kevin-ja/anybuddy:*`). Lleva dos políticas:
 
 
 ### 3.3. `modules/compute/` — el servidor
-**Para qué sirve:** crear la máquina real que corre la ingesta y sirve los 3 contenedores.
+**Para qué sirve:** crear la máquina real que sirve los 3 contenedores (la ingesta no corre
+ahí: corre en el runner de GitHub).
 
 Crea:
 - **Security group** de **solo salida** (`egress`): el EC2 puede iniciar conexiones
   hacia afuera, pero **nadie puede entrar** (cero inbound; se administra por SSM, no SSH)
-- **Instancia EC2** en sí (tipo `t3.small`, disco `gp3` de 20 GB), usando la AMI, la
+- **Instancia EC2** en sí (tipo `t3.medium` según `terraform.tfvars` —el default de
+  `variables.tf` sigue en `t3.small`—, disco `gp3` de 20 GB), usando la AMI, la
   subnet, el instance profile y el security group que le llegan como entrada.
 
 
@@ -206,7 +212,8 @@ vez de a todo ECR.
 > (`ecr.repository_arns → iam`) antes que un módulo que miente sobre lo que contiene.
 
 > Requiere que `terraform-policy` (del usuario `anybuddy-terraform`) tenga permisos de
-> `ecr:*` acotado y de OIDC provider. Ver `README.md` (sección "Credenciales").
+> `ecr:*` acotado y de OIDC provider. Esa policy se gestiona a mano en IAM, no está en este
+> repo.
 
 
 ### 3.5. Los módulos `events/` y `deploy/` — CANCELADOS, no se van a crear
@@ -253,7 +260,7 @@ En palabras:
   **network**, y el `instance_profile` del **iam**, ya hechos.
 - El `ami_id` **no** se averigua solo: viene fijado a mano en `terraform.tfvars`. Si se pidiera
   "el más reciente", Amazon publica una imagen nueva y el siguiente `apply` recrearía la EC2
-  (y su IP) sin que nadie lo decidiera. Ya pasó una vez — está en `handsoff.md`.
+  (y su IP) sin que nadie lo decidiera. Ya pasó una vez.
 - El **ecr** no recibe nada de nadie; le pasa los ARN de los repos al **iam** para que acote
   el permiso de push.
 - El orden que Terraform deduce solo: `ecr` → `iam` → `compute`. No hay ciclo, y por eso el
@@ -263,7 +270,7 @@ En palabras:
 
 ---
 
-## 6. Cómo se usa (el ciclo típico)
+## 5. Cómo se usa (el ciclo típico)
 
 Desde `infra/terraform/`, con las credenciales cargadas en el entorno
 (`set -a; source ../../.env.aws; set +a`):
