@@ -1,117 +1,62 @@
-"""Shared mechanics for fetching models from object storage.
+"""Descarga, comprobacion y cache de los modelos.
 
-The current backend is Amazon S3, but every AWS dependency is isolated in this
-module: if the storage provider changes, this is the only file that must be
-modified. The ``embedding`` and ``reranker`` modules only declare *what* to
-download (bucket and key); this module knows *how* to download it.
+Baja el .tar.gz por HTTPS, comprueba su sha256 y lo extrae en el cache. La
+carpeta del cache lleva el inicio del sha256 en el nombre: si el modelo cambia
+en manifest.py, la carpeta vieja no coincide y se baja el nuevo sin tener que
+borrar nada a mano.
 """
 
+import hashlib
 import pathlib
+import shutil
 import tarfile
-
-import boto3
-from botocore.exceptions import ClientError
-
-
-def get_s3_client(region: str):
-    """Build an S3 client for the given region.
-
-    Parameters
-    ----------
-    region : str
-        AWS region the client targets (e.g. ``"us-east-2"``).
-
-    Returns
-    -------
-    botocore.client.S3
-        Ready-to-use S3 client.
-    """
-    return boto3.client("s3", region_name=region)
+import tempfile
+import urllib.request
 
 
-def ensure_model(
-    cache_dir, *, bucket: str, key: str, name: str, region: str
-) -> pathlib.Path:
-    """Download a model artifact from S3 and unpack it into a given local directory.
+def ensure_model(cache_dir, *, name: str, url: str, sha256: str) -> pathlib.Path:
+    """Deja el modelo extraido en ``cache_dir`` y devuelve su carpeta.
 
-    Validates that the sink (``cache_dir``) and source (``bucket``, ``key``) are
-    provided, then downloads the ``.tar.gz`` artifact and extracts it under
-    ``cache_dir/name``, removing the tarball afterwards. The operation is
-    idempotent: if that directory already exists and is non-empty, the cached
-    copy is reused and nothing is downloaded.
-
-    Parameters
-    ----------
-    cache_dir : str or pathlib.Path
-        Sink. Local directory under which the model is downloaded and
-        extracted. Created if it does not exist.
-    bucket : str
-        Source. Name of the S3 bucket that holds the artifact.
-    key : str
-        Source. S3 object key of the ``.tar.gz`` artifact to download.
-    name : str
-        Logical model name, used as the cache subdirectory and in log
-        messages.
-    region : str
-        Source. AWS region where the bucket lives. Mandatory: the package
-        resolves no region by itself.
-
-    Returns
-    -------
-    pathlib.Path
-        Directory holding the extracted model, ready for ``transformers`` /
-        ``sentence-transformers``.
-
-    Raises
-    ------
-    ValueError
-        If the sink (``cache_dir``) or any part of the source (``bucket``,
-        ``key``, ``region``) is missing.
-    botocore.exceptions.ClientError
-        If the artifact cannot be downloaded from S3.
+    Si ya esta en el cache con el mismo sha256, no baja nada. Si el archivo
+    bajado no coincide con ``sha256``, falla sin tocar el cache.
     """
     if not cache_dir:
-        raise ValueError(
-            f"model_loader: falta el SINK (cache_dir) para '{name}'. "
-            "Indica en que carpeta local debe descargarse el modelo. "
-            "El paquete no define rutas por defecto: pasalo desde tu script/config."
-        )
-    if not bucket or not key or not region:
-        faltan = ", ".join(
-            etiqueta
-            for etiqueta, valor in (
-                ("bucket", bucket),
-                ("key", key),
-                ("region", region),
-            )
-            if not valor
-        )
-        raise ValueError(
-            f"model_loader: falta el SOURCE ({faltan}) para '{name}'. "
-            "Indica de que bucket y con que key bajar el artefacto. "
-            "El paquete no define coordenadas por defecto: pasalas desde tu script/config."
-        )
+        raise ValueError(f"model_loader: falta cache_dir para '{name}'.")
 
     cache = pathlib.Path(cache_dir)
-    model_dir = cache / name
+    model_dir = cache / f"{name}-{sha256[:12]}"
 
     if model_dir.exists() and any(model_dir.iterdir()):
         print(f"✅ {name} ya en cache: {model_dir}")
         return model_dir
 
     cache.mkdir(parents=True, exist_ok=True)
-    tar_path = cache / f"{name}.tar.gz"
 
-    print(f"📦 Descargando {key} desde s3://{bucket} ...")
-    try:
-        get_s3_client(region).download_file(bucket, key, str(tar_path))
-    except ClientError as e:
-        print(f"❌ Error al descargar {name}: {e}")
-        raise
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        tar_path = pathlib.Path(tmp) / f"{name}.tar.gz"
 
-    with tarfile.open(tar_path) as tar:
-        tar.extractall(model_dir)
-    tar_path.unlink()
+        print(f"📦 Descargando {url} ...")
+        digest = hashlib.sha256()
+        with urllib.request.urlopen(url) as resp, open(tar_path, "wb") as out:
+            while chunk := resp.read(1024 * 1024):
+                digest.update(chunk)
+                out.write(chunk)
+
+        if digest.hexdigest() != sha256:
+            raise RuntimeError(
+                f"model_loader: el sha256 de {name} no coincide.\n"
+                f"  esperado: {sha256}\n  obtenido: {digest.hexdigest()}"
+            )
+
+        extract_dir = pathlib.Path(tmp) / name
+        with tarfile.open(tar_path) as tar:
+            tar.extractall(extract_dir, filter="data")
+        extract_dir.rename(model_dir)
+
+    # Versiones viejas del mismo modelo: ya no se usan y ocupan disco.
+    for old in cache.glob(f"{name}*"):
+        if old.is_dir() and old != model_dir:
+            shutil.rmtree(old, ignore_errors=True)
 
     print(f"📂 {name} listo en: {model_dir}")
     return model_dir

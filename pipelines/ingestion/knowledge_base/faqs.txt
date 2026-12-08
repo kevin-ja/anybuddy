@@ -1,0 +1,84 @@
+What operating system do you recommend for the specialization?
+We recommend using Linux, preferably the Ubuntu distribution; however, this is only a recommendation. The truth is that the program is designed to support all three major operating systems: Windows, macOS, and Linux.
+
+What IDE do you recommend for programming?
+You can use whichever IDE you prefer and feel most comfortable with. However, if this is your first time programming and you have no prior experience with any IDE, we recommend VS Code due to its ease of use and versatility.
+
+Do all Sprint Projects include an optional section?
+Yes, all Sprint Projects include an optional section. The purpose of these optional parts is to allow students to implement a more advanced solution than what is required in the mandatory section. It is optional because we aim to strike a balance between complexity and pressure. The intention is to motivate students to complete the mandatory part of the project as early as possible and then challenge themselves with the optional section, ultimately acquiring more advanced skills that increase their professional seniority.
+
+Are the optional sections of Sprint Projects reviewed?
+No, the optional sections of Sprint Projects are not reviewed. Therefore, there is no feedback, review, or submission deadline for that section.
+
+What is Pair Programming and what is its purpose?
+Pair Programming consists of recurring sessions from Monday to Friday where students meet with their assigned group members on Discord to work either on the daily assignment or on advancing the Sprint Project.
+
+Are Pair Programming sessions mandatory or optional?
+They are mandatory because these sessions help develop not only technical skills but also teamwork skills. These abilities will be extremely valuable during the final project, as students will need to collaborate as a team to successfully complete it.
+
+Are Sprint Projects submitted individually or as a group?
+Each Sprint Project is submitted individually, even though students may work together to solve it.
+
+What happens if the members of my Pair Programming squad do not participate?
+If your squad members are not actively participating or are frequently absent, you are free to move to another squad and work with that group instead.
+
+How long does each Sprint last?
+Each Sprint lasts three calendar weeks.
+
+When is the final project assigned?
+The final project is assigned once the fourth Sprint has been completed.
+
+What is the difference between a Sprint Project and the Final Project?
+A Sprint Project is developed within a specific Sprint, and its primary objective is to put into practice the theoretical concepts covered during that Sprint. In this sense, a Sprint Project serves as the practical consolidation of the theoretical knowledge learned in a given Sprint.
+
+Additionally, unlike the Final Project, a Sprint Project consists of a pre-developed code repository where students are tasked with completing all the TODOs (specific tasks within the codebase, such as implementing functions, writing SQL queries, creating visualizations, analyzing data, etc.).
+
+The Final Project, on the other hand, begins after the last Sprint (the fourth Sprint) has ended. Its goal is to consolidate everything learned throughout the specialization. Students will receive guidance from instructors during its development. Unlike Sprint Projects, the Final Project must be built from scratch. This means that the only information provided will be the business requirements, technical requirements, and data (if applicable). Everything else—including code, architecture, pipelines, documentation, and so on—must be implemented from the ground up.
+
+Will there be classes during the Final Project?
+No. By the time the Final Project begins, classes will already have concluded, giving students more time to focus on project development.
+
+Will students form the Final Project groups themselves, or will AnyoneAI do it?
+Group formation is handled by AnyoneAI.
+
+How are Final Project groups formed?
+Groups are typically composed of around six fellows. The goal is to ensure that each member brings complementary skills to the team. The main criterion is skill diversity. For example, a team may be balanced with a data analyst, data scientist, developer, and DevOps engineer.
+
+This approach is used because projects generally require a variety of skill sets. It would not be effective to place six developers or six data engineers on the same team. Team compatibility and the relationships built during the program are also considered, but these factors are secondary and not decisive. As mentioned, the primary criterion is diversity of technical skills.
+
+How are Final Projects assigned?
+The primary factor considered is each student’s technical skills. Preferences for specific Machine Learning or AI topics are taken into account as a secondary, non-decisive factor. If there is a conflict between a student’s technical strengths and their preferences, technical skills will take priority.
+
+This approach is used to maximize the likelihood of successfully completing the project. For example, if a student demonstrates stronger skills in supervised and unsupervised machine learning than in computer vision, they will likely be assigned a traditional machine learning project (such as prediction). Experience has shown that assigning a project based solely on preference, rather than demonstrated expertise, can significantly increase the risk of project failure and potentially delay graduation.
+
+Is the list of Final Projects already predefined, or do students need to propose their own?
+The projects are already predefined. While AnyoneAI is always interested in hearing new project ideas, it is generally very difficult for students to bring their own Final Project proposals.
+
+This is because the projects in AnyoneAI’s portfolio meet specific standards aligned with the goals of the program. Most importantly, they are designed to be realistically completed within a five-week period.
+
+The challenge with accepting new projects often lies in their complexity. Many students choose projects based on novelty rather than feasibility, which can make it difficult to complete them successfully within the available timeframe.
+
+Will the Final Project include TODOs like the Sprint Projects?
+No. The Final Project is developed entirely from scratch. Students will only receive the business requirements, technical requirements, and, if applicable, the dataset. Everything else—including architecture, infrastructure, modules, technology stack, and implementation decisions—will be the responsibility of the team.
+
+The goal is to give students the experience of building a project from the ground up, learning not only how to translate business problems into technical solutions but also how to select and implement technologies appropriate to the challenges assigned to their team.
+
+Will there be assistance or mentoring during the Final Project?
+Yes. Students will receive support and guidance from instructors. There will be two 30-minute mentoring sessions per week, during which teams will meet with their assigned mentor to present progress and/or resolve technical questions.
+
+At this stage, proactivity and a predefined agenda of questions or progress updates are strongly recommended. This not only optimizes the time available but also demonstrates good team organization.
+
+Will the Final Project grade be assigned individually or as a group?
+The grade will be individual, even though the project is developed as a team effort. This means that all members work on the same project, contribute to different or similar parts of it, and submit the same final codebase or repository. However, evaluation is conducted individually.
+
+If grading is individual, what aspects of the Final Project will be evaluated?
+Evaluation will be based on attendance at mentoring sessions, the quality of the project repository and code, and performance during the final project presentation.
+
+Who will evaluate the Final Project?
+The Final Project will be evaluated by the mentor assigned to your team, the same mentor who guided you throughout the project’s development.
+
+What is taught in the English classes?
+They teach conversational English focused on practicing for a job interview in English. Reading, writing, and listening are not specifically taught. It is more like an elevator speech class, but in English.
+
+Is there an option to learn grammar in the English classes?
+No. The English classes are focused on practicing your English for a job interview. They are not grammar classes like you would have at a language institute.

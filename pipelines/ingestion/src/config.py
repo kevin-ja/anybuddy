@@ -14,10 +14,12 @@ class Settings(BaseSettings):
     # only for testing
     openai_api_key: str = Field(alias="OPENAI_API_KEY", default="")
 
-    # --- LOCAL/DEV PATHS --
+    # --- INPUTS ---
+    # El faqs.txt esta versionado en el repo y viaja dentro de la imagen.
     knowledge_path: Path = Field(
         alias="KNOWLEDGE_PATH", default=BASE_DIR / "knowledge_base" / "faqs.txt"
     )
+    # Donde se cachea el modelo de embedding (se baja del GitHub Release).
     model_cache_dir: Path = Field(
         alias="MODEL_CACHE_DIR", default=BASE_DIR / "models"
     )
@@ -25,15 +27,8 @@ class Settings(BaseSettings):
         alias="VECTOR_DB_PATH", default=Path("/data/chroma_storage")
     )
 
-    # --- AWS S3 SOURCES ---
-    aws_region: str = Field(alias="AWS_REGION")
-    s3_bucket: str = Field(alias="S3_BUCKET")
-    knowledge_s3_key: str = Field(alias="KNOWLEDGE_S3_KEY")
-    embedding_model_s3_key: str = Field(
-        alias="EMBEDDING_MODEL_S3_KEY", default="models/embedding_model.tar.gz"
-    )
-
-    # --- AWS S3 SINK ---
+    # --- AWS S3 SINK (solo en production) ---
+    aws_region: str = Field(alias="AWS_REGION", default="")
     vector_db_s3_bucket: str = Field(alias="VECTOR_DB_S3_BUCKET", default="")
     vector_db_s3_prefix: str = Field(alias="VECTOR_DB_S3_PREFIX", default="")
 

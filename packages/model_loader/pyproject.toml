@@ -1,14 +1,9 @@
 [project]
 name = "model_loader"
 version = "0.1.0"
-description = "Descarga compartida de modelos (embedding/reranker) desde object storage"
+description = "Descarga compartida de los modelos (embedding y reranker) desde un GitHub Release"
 requires-python = ">=3.10"
-dependencies = [
-    "boto3",
-    "sentence-transformers",
-    "transformers",
-    "torch",
-]
+dependencies = []
 
 [build-system]
 requires = ["setuptools>=61"]

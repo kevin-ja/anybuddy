@@ -1,6 +1,4 @@
-# Ingestion pipeline storage
-pipelines/ingestion/chroma_storage/
-pipelines/ingestion/knowledge_base/
+# Ingestion pipeline: ver pipelines/ingestion/.gitignore
 
 # Environment files (anywhere in the tree)
 .env
