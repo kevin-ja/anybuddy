@@ -8,6 +8,8 @@
 # El .env de desarrollo de antes del setup, con claves viejas
 .env.old
 **/.env.old
+.env.prod.old
+**/.env.prod.old
 # AWS credentials for local Terraform/CLI (never commit)
 .env.aws
 **/.env.aws
@@ -49,8 +51,8 @@ __pycache__/
 venv/
 tests/performance/locustest/
 
-# Los escribe infra/terraform/bootstrap: dicen dónde está el bucket del estado de ESTA cuenta.
-infra/terraform/backend.hcl
+# Los escribe setup/ (paso 03): dicen dónde está el bucket del estado de ESTA cuenta.
+infra/terraform/*/backend.hcl
 infra/terraform/bootstrap/backend.tf
 
 # Salidas del setup: registros y la política con la cuenta ya puesta

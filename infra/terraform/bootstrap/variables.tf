@@ -16,8 +16,8 @@ variable "tfstate_bucket" {
   default     = ""
 }
 
-variable "tfstate_key" {
-  description = "Key del estado del stack principal dentro del bucket."
-  type        = string
-  default     = "tfstate/anybuddy.tfstate"
+variable "create_github_oidc_provider" {
+  description = "Crear el proveedor OIDC de GitHub. false si la cuenta ya tiene uno de otro proyecto: AWS admite uno solo por URL."
+  type        = bool
+  default     = true
 }

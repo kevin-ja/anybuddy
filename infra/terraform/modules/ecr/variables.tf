@@ -6,7 +6,6 @@ variable "project" {
 variable "services" {
   description = "Servicios cuyas imágenes se publican en ECR; el repo se llama <project>-<servicio>."
   type        = list(string)
-  default     = ["api", "bot", "ingestion"]
 }
 
 variable "image_retention_count" {

@@ -43,9 +43,9 @@ outputs:
   ecr_registry:
     description: Host del registry de ECR, leido del tfstate.
     value: ${{ steps.infra.outputs.ecr_registry }}
-  artifacts_bucket:
-    description: Bucket de artefactos (vector_db/ y buzon de Ansible), leido del tfstate.
-    value: ${{ steps.infra.outputs.artifacts_bucket }}
+  ansible_bucket:
+    description: Bucket que Ansible usa de buzon para pasarle ficheros al EC2, leido del tfstate.
+    value: ${{ steps.infra.outputs.ansible_bucket }}
 
 runs:
   using: composite
@@ -93,7 +93,7 @@ runs:
 
         INSTANCE_ID="$(jq -r '.outputs.instance_id.value' tfstate.json)"
         ECR_REGISTRY="$(jq -r '.outputs.ecr_repository_urls.value | to_entries[0].value | split("/")[0]' tfstate.json)"
-        ARTIFACTS_BUCKET="$(jq -r '.outputs.artifacts_bucket.value' tfstate.json)"
+        ANSIBLE_BUCKET="$(jq -r '.outputs.ansible_bucket.value' tfstate.json)"
         rm -f tfstate.json
 
         if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "null" ]; then
@@ -104,14 +104,14 @@ runs:
           echo "::error::No se pudo leer ecr_repository_urls del tfstate."
           exit 1
         fi
-        if [ -z "$ARTIFACTS_BUCKET" ] || [ "$ARTIFACTS_BUCKET" = "null" ]; then
-          echo "::error::No se pudo leer artifacts_bucket del tfstate. ¿Se corrio terraform apply con modules/storage?"
+        if [ -z "$ANSIBLE_BUCKET" ] || [ "$ANSIBLE_BUCKET" = "null" ]; then
+          echo "::error::No se pudo leer ansible_bucket del tfstate. ¿Se corrio terraform apply en infra/terraform/serve?"
           exit 1
         fi
 
         echo "instance_id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
         echo "ecr_registry=$ECR_REGISTRY" >> "$GITHUB_OUTPUT"
-        echo "artifacts_bucket=$ARTIFACTS_BUCKET" >> "$GITHUB_OUTPUT"
+        echo "ansible_bucket=$ANSIBLE_BUCKET" >> "$GITHUB_OUTPUT"
         echo "Instancia $INSTANCE_ID, registry $ECR_REGISTRY"
 
     # El agente de SSM tarda 1-2 min en registrarse despues de un arranque. Sin

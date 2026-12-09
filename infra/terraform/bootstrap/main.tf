@@ -6,10 +6,6 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.0"
     }
-    local = {
-      source  = "hashicorp/local"
-      version = "~> 2.5"
-    }
   }
 }
 
@@ -64,26 +60,13 @@ resource "aws_s3_bucket_public_access_block" "tfstate" {
   restrict_public_buckets = true
 }
 
-resource "local_file" "bootstrap_backend" {
-  filename = "${path.module}/backend.tf"
-  content  = <<-EOT
-    terraform {
-      backend "s3" {
-        bucket       = "${aws_s3_bucket.tfstate.id}"
-        key          = "bootstrap/terraform.tfstate"
-        region       = "${var.aws_region}"
-        use_lockfile = true
-      }
-    }
-  EOT
-}
+resource "aws_iam_openid_connect_provider" "github" {
+  count = var.create_github_oidc_provider ? 1 : 0
 
-resource "local_file" "main_backend" {
-  filename = "${path.module}/../backend.hcl"
-  content  = <<-EOT
-    bucket       = "${aws_s3_bucket.tfstate.id}"
-    key          = "${var.tfstate_key}"
-    region       = "${var.aws_region}"
-    use_lockfile = true
-  EOT
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+  thumbprint_list = [
+    "6938fd4d98bab03faadb97b34396831e3780aea1",
+    "1c58a3a8518e8759bf075b76b750d4f2df264fca"
+  ]
 }

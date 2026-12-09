@@ -31,7 +31,7 @@ primera ingesta y las pruebas de punta a punta.
 
 | Archivo | Qué lleva | Quién lo lee | ¿Secretos? |
 |---|---|---|---|
-| `.env` | Configuración del setup: `AWS_SSO_START_URL`, `AWS_SSO_REGION`, `AWS_ACCOUNT_ID`, `AWS_ROLE_NAME`, `AWS_PROFILE`, `AWS_REGION`, `GITHUB_REPO`, `PROJECT` | Solo `setup/`, en tu máquina | No |
+| `.env` | Configuración del setup: `AWS_SSO_START_URL`, `AWS_SSO_REGION`, `AWS_ACCOUNT_ID`, `AWS_ROLE_NAME`, `AWS_PROFILE`, `AWS_REGION`, `GITHUB_REPO` | Solo `setup/`, en tu máquina | No |
 | `.env.prod` | Lo que necesitan los contenedores: `OPENAI_API_KEY`, `DISCORD_BOT_TOKEN`, `ALLOWED_CHANNELS` | `setup/` lo sube como secret `ENV_PROD` | Sí |
 
 Las **credenciales de AWS no van en ninguno de los dos**: no hay claves fijas en ningún lado. El ingeniero entra por
@@ -39,7 +39,7 @@ SSO en el navegador y recibe credenciales temporales; el paso 02 crea el perfil 
 hace el login. Desaparecen el usuario IAM `anybuddy-terraform` y el archivo `.env.aws`.
 
 Los valores que no son secretos **no los escribe nadie**: `setup/` los arma y los agrega al secret antes de subirlo
-(`VECTOR_DB_S3_BUCKET`, `VECTOR_DB_S3_PREFIX=vector_db/`, `S3_INDEX_URI`, `AWS_REGION`, `APP_ENV=production`,
+(`VECTOR_DB_S3_BUCKET`, `VECTOR_DB_S3_PREFIX=vector_db`, `S3_INDEX_URI`, `AWS_REGION`, `APP_ENV=production`,
 `CHROMA_HOST`, `CHROMA_PORT`, `CHROMA_COLLECTION_NAME`, `FASTAPI_URL`, `MODELS_CACHE_DIR`). El bucket sale de la
 convención de nombres (`anybuddy-artifacts-<cuenta>`), no de un output, así `ENV_PROD` se arma igual sin importar qué
 sistema se creó primero. `.env.prod` se reduce a los tres secretos reales.
@@ -85,7 +85,7 @@ setup/
   shared/                     pasos que usan los dos sistemas
     01_tools.sh
     02_sessions.sh
-    03_tfstate.sh
+    03_base.sh
     04_infra.sh
     05_github.sh
   ingest/
@@ -180,11 +180,11 @@ Los módulos actuales se reparten entre los dos stacks; no se reescriben, salvo 
 
 | # | Paso | review | apply |
 |---|---|---|---|
-| 01 | Herramientas | `terraform` ≥ 1.10, `aws`, `gh`, `jq`, `docker`, `curl`, `session-manager-plugin` | Instala con Homebrew lo que falte |
+| 01 | Herramientas | `git`, `terraform` ≥ 1.10, `aws`, `gh`, `jq`, `curl` (`docker` lo revisa `ingest-test`, que es el único que lo usa) | Instala con Homebrew lo que falte |
 | 02 | Sesiones | Perfil SSO con la cuenta y el rol de `.env`; la política de la cuenta igual a la del repo; `gh auth status` con permisos de admin sobre `GITHUB_REPO` | Crea el perfil y hace `aws sso login`; si falta el rol, genera la política lista para pegar; `gh auth login` |
 | 03 | Base | El bucket `<project>-tfstate-<cuenta>` y el proveedor OIDC existen; los `backend.hcl` de los dos stacks apuntan al bucket | `bootstrap/`: `apply` + `init -migrate-state -force-copy` |
 | 04 | Infra del sistema | `terraform plan` del stack del sistema sin cambios | Muestra el plan, pide confirmar y aplica |
-| 05 | GitHub | `AWS_ROLE_ARN_<SISTEMA>` y `TFSTATE_BUCKET` coinciden con los outputs; `ENV_PROD` existe | Las carga con `gh variable set` y `gh secret set ENV_PROD` (secretos de `.env.prod` + valores armados por `setup/`) |
+| 05 | GitHub | `AWS_ROLE_ARN_<SISTEMA>` y `TFSTATE_BUCKET` tienen el valor esperado (salen de la convención de nombres); `ENV_PROD` existe y su hash coincide con el de la última subida | Las carga con `gh variable set` y `gh secret set ENV_PROD` (secretos de `.env.prod` + valores armados por `setup/`) |
 
 Los pasos 04 y 05 son el mismo archivo para los dos sistemas: reciben el stack y el nombre del rol desde `system.sh`.
 
@@ -271,16 +271,16 @@ ingest-test` solo la parte local.
 
 ## 10. Cambios que necesita el código actual
 
-1. Terraform en tres stacks (§6): `bootstrap/` suma el proveedor OIDC; nuevos `ingest/` y `serve/`, cada uno con su
+1. ✅ Terraform en tres stacks (§6): `bootstrap/` suma el proveedor OIDC; nuevos `ingest/` y `serve/`, cada uno con su
    `backend.hcl` (los escribe `bootstrap/`); `modules/iam` se parte en un rol por sistema.
-2. `github_repo` sale de `.env` (`TF_VAR_github_repo`), no fijo en `terraform.tfvars`.
-3. `bootstrap/`: variable `create_github_oidc_provider` para reutilizar un proveedor OIDC existente, y `-force-copy` en
+2. ✅ `github_repo` sale de `.env` (`TF_VAR_github_repo`), no fijo en `terraform.tfvars`.
+3. ✅ `bootstrap/`: variable `create_github_oidc_provider` para reutilizar un proveedor OIDC existente, y `-force-copy` en
    la migración, para correr sin preguntar.
-4. Workflows: `AWS_ROLE_ARN_INGEST` en `build-ingest` e `ingest`; `AWS_ROLE_ARN_SERVE` y la key
+4. ✅ Workflows: `AWS_ROLE_ARN_INGEST` en `build-ingest` e `ingest`; `AWS_ROLE_ARN_SERVE` y la key
    `tfstate/serve.tfstate` en `build-app`, `deploy-app` y `deploy-db-vector`. Ansible usa el bucket
    `anybuddy-ansible-<cuenta>`.
 5. ✅ Política `iac-anybuddy`: suma el bucket `anybuddy-ansible-<cuenta>`.
-6. `.env.prod.example`: se reduce a los tres secretos; el resto lo arma `setup/`.
+6. ✅ `.env.prod.example`: se reduce a los tres secretos; el resto lo arma `setup/`.
 7. ✅ `.gitignore`: `setup/logs/` y `.env.old`.
 8. ✅ `infra/terraform/bootstrap/policies/iac-anybuddy.json`: la política de Terraform, versionada, con `ACCOUNT_ID` y
    `REGION` como marcadores. Escrita desde el código de Terraform y acotada a `anybuddy-*`; su `README.md` explica cómo

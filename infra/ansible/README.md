@@ -55,9 +55,9 @@ OIDC y abre una sesion de SSM.
 
 Un detalle que no es obvio: la sesion SSM es una **terminal**, no un canal de
 ficheros — no hay `scp`. Para copiar un archivo, el conector lo sube al bucket de
-artefactos y hace que la instancia lo baje. De ahi que el permiso este duplicado
+Ansible (`anybuddy-ansible-<cuenta>`) y hace que la instancia lo baje. De ahi que el permiso este duplicado
 en las dos identidades (el runner escribe, la caja lee), en
-`infra/terraform/modules/iam/main.tf`.
+`infra/terraform/serve/main.tf` (rol de GitHub) y `infra/terraform/modules/ec2_role/main.tf`.
 
 El prefijo **no se puede elegir**: el conector arma la key como
 `<instance_id>/<ruta_remota>`. No existe una opcion `ansible_aws_ssm_bucket_prefix`
@@ -76,7 +76,7 @@ lo lee de la variable de entorno del mismo nombre. Se pasa por entorno y no por
 
 En la caja queda en `/opt/anybuddy/.env.prod` con permisos `0600`.
 
-Su contenido sigue la plantilla `.env.prod.example` de la raiz del repo. No lleva
+Lo arma y lo sube `setup/` (paso 05): los tres secretos de `.env.prod` mas los valores fijos. No lleva
 `AWS_ACCESS_KEY_ID` ni `AWS_SECRET_ACCESS_KEY`: en la caja las credenciales salen
 del instance profile del EC2, y en la ingesta el workflow las pasa con `-e`. Y `CHROMA_HOST` es
 `vector-db` (el nombre del servicio de compose), no `localhost`.
@@ -93,12 +93,12 @@ cd infra/ansible
 export ENV_PROD="$(cat /ruta/a/tu/.env.prod)"
 
 ansible-playbook playbook.yml \
-  -e instance_id=$(terraform -chdir=../terraform output -raw instance_id) \
-  -e ecr_registry=$(terraform -chdir=../terraform output -json ecr_repository_urls | jq -r 'to_entries[0].value | split("/")[0]') \
-  -e artifacts_bucket=$(terraform -chdir=../terraform output -raw artifacts_bucket)
+  -e instance_id=$(terraform -chdir=../terraform/serve output -raw instance_id) \
+  -e ecr_registry=$(terraform -chdir=../terraform/serve output -json ecr_repository_urls | jq -r 'to_entries[0].value | split("/")[0]') \
+  -e ansible_bucket=$(terraform -chdir=../terraform/serve output -raw ansible_bucket)
 ```
 
-`instance_id`, `ecr_registry` y `artifacts_bucket` salen de `terraform output`, no de secrets: una
+`instance_id`, `ecr_registry` y `ansible_bucket` salen de `terraform output`, no de secrets: una
 sola fuente de verdad. Si se recrea el EC2, el id nuevo se propaga solo.
 
 ## El indice de Chroma

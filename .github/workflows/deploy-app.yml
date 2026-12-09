@@ -63,7 +63,7 @@ env:
   # Tiene que coincidir con var.tfstate_key de Terraform (la misma que escribe
   # bootstrap en backend.hcl). El bucket del estado sale de la variable
   # TFSTATE_BUCKET del repo: cambia de una cuenta de AWS a otra.
-  TFSTATE_KEY: tfstate/anybuddy.tfstate
+  TFSTATE_KEY: tfstate/serve.tfstate
 
 jobs:
   # =========================================================================
@@ -151,7 +151,7 @@ jobs:
         uses: ./.github/actions/ec2-access
         with:
           aws-region: ${{ env.AWS_REGION }}
-          role-arn: ${{ vars.AWS_ROLE_ARN }}
+          role-arn: ${{ vars.AWS_ROLE_ARN_SERVE }}
           tfstate-bucket: ${{ vars.TFSTATE_BUCKET }}
           tfstate-key: ${{ env.TFSTATE_KEY }}
 
@@ -178,4 +178,4 @@ jobs:
             --tags bootstrap,app \
             -e instance_id=${{ steps.ec2.outputs.instance_id }} \
             -e ecr_registry=${{ steps.ec2.outputs.ecr_registry }} \
-            -e artifacts_bucket=${{ steps.ec2.outputs.artifacts_bucket }}
+            -e ansible_bucket=${{ steps.ec2.outputs.ansible_bucket }}

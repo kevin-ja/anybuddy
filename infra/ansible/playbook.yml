@@ -41,10 +41,10 @@
         that:
           - instance_id is defined and instance_id | length > 0
           - ecr_registry is defined and ecr_registry | length > 0
-          - artifacts_bucket is defined and artifacts_bucket | length > 0
+          - ansible_bucket is defined and ansible_bucket | length > 0
         fail_msg: >-
-          Faltan instance_id, ecr_registry y/o artifacts_bucket. Salen de `terraform output`:
-          terraform -chdir=../terraform output -raw instance_id
+          Faltan instance_id, ecr_registry y/o ansible_bucket. Salen de `terraform output`:
+          terraform -chdir=../terraform/serve output -raw instance_id
       tags: [always]
 
     - name: Leer el .env.prod del entorno

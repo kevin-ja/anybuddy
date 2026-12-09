@@ -1,0 +1,3 @@
+# Los scripts de setup/ son bash 3.2 (el de macOS) y se cargan unos a otros con `.`.
+shell=bash
+external-sources=true
