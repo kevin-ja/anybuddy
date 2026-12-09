@@ -150,3 +150,33 @@ y entrega el resultado a `sinks.py`. Solo `sinks.py` sabe de S3; `ingest.py`, no
 6. **Publicación** (`sinks.py`): comprime la carpeta como `chroma_storage.tar.gz`, con `chroma_storage/`
    como carpeta raíz, y la sube a `s3://<VECTOR_DB_S3_BUCKET>/<VECTOR_DB_S3_PREFIX>/`. Sin `VECTOR_DB_S3_BUCKET` se
    detiene.
+
+
+## 5. Setup
+
+El setup (`setup/`, lo lanza el `Makefile`) levanta la ingesta desde una cuenta de AWS vacía. Lee un solo archivo,
+`.env` (plantilla: `.env.example`), con la cuenta, el repo de GitHub y los tres secretos.
+
+**Lógica:** corre los pasos en orden. Cada paso primero revisa y solo cambia lo que falta, así que se puede repetir
+sin riesgo: si se corta, al volver a correrlo sigue desde donde quedó. Antes de tocar AWS muestra lo que va a hacer y
+pide confirmación.
+
+**Qué hace `make ingest-create`:**
+
+1. Revisa las herramientas (git, Terraform, AWS CLI, GitHub CLI, jq, curl) e instala con Homebrew las que falten.
+2. Abre las sesiones de AWS (SSO, en el navegador) y de GitHub.
+3. Crea la base compartida con el servicio: el bucket del estado de Terraform y el acceso de GitHub a AWS (OIDC).
+4. Crea la infra de la ingesta con Terraform: el bucket de artefactos, el repo de ECR y el rol de GitHub.
+5. Sube a GitHub las variables y el secreto `ENV_PROD`.
+6. Construye la imagen de la ingesta (`build-ingest.yml`).
+7. Corre la primera ingesta (`ingest.yml`): deja la base en S3.
+
+**Comandos:**
+
+| Comando | Qué hace |
+|---|---|
+| `make ingest-create` | Crea lo que falte (los 7 pasos) |
+| `make ingest-check` | Solo lee: qué está listo y qué falta |
+| `make ingest-test` | Revisa la última ingesta y que la base de S3 esté al día y se abra |
+| `make ingest-run` | Lanza una ingesta nueva y espera a que termine |
+| `make ingest-destroy` | Borra la infra de la ingesta; nunca la base compartida ni el servicio |

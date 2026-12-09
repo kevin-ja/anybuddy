@@ -177,3 +177,37 @@ conectado pero recibe los mensajes vacíos.
    LLM, herramientas, el resto y cuántas llamadas al LLM hubo). Cualquier excepción devuelve un 500.
 
 `GET /health` contesta `{"status": "ok"}` sin tocar el LLM ni Chroma: confirma que el proceso está vivo, nada más.
+
+
+## 5. Setup
+
+El setup (`setup/`, lo lanza el `Makefile`) levanta el servicio desde una cuenta de AWS vacía. Lee un solo archivo,
+`.env` (plantilla: `.env.example`), con la cuenta, el repo de GitHub y los tres secretos. Conviene crear antes la
+[ingesta](ingesta.md): el servicio necesita la base que ella publica.
+
+**Lógica:** corre los pasos en orden. Cada paso primero revisa y solo cambia lo que falta, así que se puede repetir
+sin riesgo: si se corta, al volver a correrlo sigue desde donde quedó. Antes de tocar AWS muestra lo que va a hacer y
+pide confirmación.
+
+**Qué hace `make serve-create`:**
+
+1. Revisa las herramientas (git, Terraform, AWS CLI, GitHub CLI, jq, curl) e instala con Homebrew las que falten.
+2. Abre las sesiones de AWS (SSO, en el navegador) y de GitHub.
+3. Crea la base compartida con la ingesta: el bucket del estado de Terraform y el acceso de GitHub a AWS (OIDC).
+4. Crea la infra del servicio con Terraform: la red, el EC2, los repos de ECR, el bucket de Ansible y los roles.
+5. Sube a GitHub las variables y el secreto `ENV_PROD`.
+6. Construye las imágenes de la api y el bot (`build-app.yml`).
+7. Las despliega en el EC2 (`deploy-app.yml`) y espera a que la api responda y el bot se conecte.
+8. Deja la base vectorial en el EC2 (`deploy-db-vector.yml`).
+
+Desde el paso 4 cobra: el EC2 t3.medium cuesta unos USD 30–35 al mes mientras esté prendido.
+
+**Comandos:**
+
+| Comando | Qué hace |
+|---|---|
+| `make serve-create` | Crea lo que falte (los 8 pasos) |
+| `make serve-check` | Solo lee: qué está listo y qué falta |
+| `make serve-test` | Desde adentro del EC2: `/health` y tres preguntas a `/chat`, una por herramienta |
+| `make serve-status` | Los contenedores y la memoria del EC2 |
+| `make serve-destroy` | Borra la infra del servicio (el EC2 deja de cobrar); nunca la base compartida ni la ingesta |
