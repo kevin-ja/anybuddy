@@ -9,7 +9,7 @@ SHELL := /bin/bash
 help: ## Muestra esta ayuda
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
 
-ingest-create: ## Ingesta: crea lo que falte (base, bucket, ECR, rol, GitHub, imagen y primera ingesta)
+ingest-create: ## Ingesta: crea lo que falte (base, bucket, ECR, rol y GitHub). No corre la ingesta
 	@bash setup/run.sh create ingest
 
 ingest-check: ## Ingesta: qué está listo y qué falta. Solo lee
@@ -18,7 +18,7 @@ ingest-check: ## Ingesta: qué está listo y qué falta. Solo lee
 ingest-test: ## Ingesta: la última corrida, y que la base de S3 esté al día y se abra
 	@bash setup/run.sh test ingest
 
-ingest-run: ## Ingesta: lanza ingest.yml en GitHub y espera a que termine
+ingest-run: ## Ingesta: construye la imagen si hace falta, corre la ingesta en GitHub y espera
 	@bash setup/run.sh run ingest
 
 serve-create: ## Servicio: crea lo que falte (base, red, EC2, ECR, rol, GitHub, imágenes, deploy y base). El EC2 cobra

@@ -27,11 +27,11 @@ terraform {
 # -- QUE PROVIDER USAR --
 # PROVIDER = servicio cloud que se utilizará
 # -- CON QUE CUENTA CONECTARSE --
-# Las credenciales NO se escriben aca ni se leen de ningun archivo local.
-# Terraform las toma solo de estas variables de entorno:
-#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
-# Es el mismo mecanismo en local y en CI (GitHub Actions), y evita
-# tener secretos guardados en el disco o commiteados por accidente.
+# Las credenciales NO se escriben aca y no hay claves fijas en ningun lado.
+# Son temporales y Terraform las toma solo del entorno:
+#   - en tu maquina: de la sesion SSO del perfil AWS_PROFILE (la abre el setup)
+#   - en GitHub Actions: del rol que asume el workflow por OIDC
+# Asi no hay secretos guardados en el disco ni commiteados por accidente.
 provider "aws" {
   region = var.aws_region
 

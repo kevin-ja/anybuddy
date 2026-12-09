@@ -161,22 +161,25 @@ El setup (`setup/`, lo lanza el `Makefile`) levanta la ingesta desde una cuenta 
 sin riesgo: si se corta, al volver a correrlo sigue desde donde quedó. Antes de tocar AWS muestra lo que va a hacer y
 pide confirmación.
 
-**Qué hace `make ingest-create`:**
+**Qué hace `make ingest-create`** (solo la infra; no corre la ingesta):
 
 1. Revisa las herramientas (git, Terraform, AWS CLI, GitHub CLI, jq, curl) e instala con Homebrew las que falten.
 2. Abre las sesiones de AWS (SSO, en el navegador) y de GitHub.
 3. Crea la base compartida con el servicio: el bucket del estado de Terraform y el acceso de GitHub a AWS (OIDC).
 4. Crea la infra de la ingesta con Terraform: el bucket de artefactos, el repo de ECR y el rol de GitHub.
 5. Sube a GitHub las variables y el secreto `ENV_PROD`.
-6. Construye la imagen de la ingesta (`build-ingest.yml`).
-7. Corre la primera ingesta (`ingest.yml`): deja la base en S3.
+
+**Qué hace `make ingest-run`:** produce la base. Si la imagen no está al día, la construye (`build-ingest.yml`) y
+GitHub encadena la ingesta (`ingest.yml`); si está al día, lanza la ingesta directo. Espera a que la base quede en S3.
+
+Orden: `make ingest-create` → `make ingest-run` → `make ingest-test`.
 
 **Comandos:**
 
 | Comando | Qué hace |
 |---|---|
-| `make ingest-create` | Crea lo que falte (los 7 pasos) |
+| `make ingest-create` | Crea lo que falte (los 5 pasos) |
 | `make ingest-check` | Solo lee: qué está listo y qué falta |
 | `make ingest-test` | Revisa la última ingesta y que la base de S3 esté al día y se abra |
-| `make ingest-run` | Lanza una ingesta nueva y espera a que termine |
+| `make ingest-run` | Construye la imagen si hace falta y corre la ingesta |
 | `make ingest-destroy` | Borra la infra de la ingesta; nunca la base compartida ni el servicio |
