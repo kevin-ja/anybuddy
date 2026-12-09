@@ -22,7 +22,7 @@ apply() {
   [ -n "$INSTANCE_ID" ] || die "No hay EC2: falta el paso 04."
   if ! active_run deploy-db-vector.yml; then
     spin "Buscando la base en S3" aws s3api head-object --bucket "$ARTIFACTS_BUCKET" --key "$KEY" \
-      || die "La base todavía no está en S3: corre primero make ingest-create y vuelve a correr $SETUP_COMMAND"
+      || die "La base todavía no está en S3: corre primero make ingest-run y vuelve a correr $SETUP_COMMAND"
     dispatch_run deploy-db-vector.yml
   fi
   wait_run deploy-db-vector.yml "$RUN_ID" || die "No se instaló la base vectorial."

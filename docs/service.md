@@ -182,8 +182,9 @@ conectado pero recibe los mensajes vacíos.
 ## 5. Setup
 
 El setup (`setup/`, lo lanza el `Makefile`) levanta el servicio desde una cuenta de AWS vacía. Lee un solo archivo,
-`.env` (plantilla: `.env.example`), con la cuenta, el repo de GitHub y los tres secretos. Conviene crear antes la
-[ingesta](ingesta.md): el servicio necesita la base que ella publica.
+`.env` (plantilla: `.env.example`), con la cuenta, el repo de GitHub y los tres secretos. Antes hay que tener la
+[ingesta](ingesta.md) creada y corrida (`make ingest-create` y `make ingest-run`): el servicio necesita la base que
+ella publica.
 
 **Lógica:** corre los pasos en orden. Cada paso primero revisa y solo cambia lo que falta, así que se puede repetir
 sin riesgo: si se corta, al volver a correrlo sigue desde donde quedó. Antes de tocar AWS muestra lo que va a hacer y

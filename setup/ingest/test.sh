@@ -20,7 +20,7 @@ last_run() {
     --json databaseId,status,conclusion --jq '.[] | "\(.databaseId) \(.status) \(.conclusion)"' \
     || { stop_if_offline; show_log; todo "No se pudieron leer las corridas de ingest.yml"; return; }
   read -r id status conclusion < <(tail -n 1 "$LOG")
-  if [ -z "$id" ]; then todo "ingest.yml: nunca corrió en main (make ingest-create)"
+  if [ -z "$id" ]; then todo "ingest.yml: nunca corrió en main (make ingest-run)"
   elif [ "$status" != "completed" ]; then todo "ingest.yml: está corriendo (https://github.com/$REPO/actions/runs/$id). Espera a que termine"
   elif [ "$conclusion" = "success" ]; then ok "ingest.yml: la última corrida terminó bien"
   else todo "ingest.yml: la última corrida terminó en $conclusion (https://github.com/$REPO/actions/runs/$id)"; fi
@@ -29,7 +29,7 @@ last_run() {
 fresh() {
   local s3 commit
   spin "Buscando la base en s3://$ARTIFACTS_BUCKET/$KEY" aws s3api head-object --bucket "$ARTIFACTS_BUCKET" --key "$KEY" \
-    --query LastModified --output text || { todo "Base de S3: no existe (make ingest-create)"; return 1; }
+    --query LastModified --output text || { todo "Base de S3: no existe (make ingest-run)"; return 1; }
   s3="$(utc "$(tail -n 1 "$LOG")")"
   spin "Trayendo main de GitHub" git -C "$ROOT" fetch --quiet origin "$WORKFLOW_REF" || { show_log; todo "No se pudo traer main"; return 0; }
   commit="$(utc "$(git -C "$ROOT" log -1 --format=%cI "origin/$WORKFLOW_REF" -- "$FAQS")")"
