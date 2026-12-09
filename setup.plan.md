@@ -199,8 +199,8 @@ El paso 03 resuelve dos casos de borde que en smartestate ya aparecieron:
 | # | Paso | review | apply |
 |---|---|---|---|
 | 01–05 | Compartidos | | |
-| 06 | Imagen | ECR tiene `anybuddy-ingestion:<sha de main>` | `gh workflow run build-ingest.yml` y espera (`gh run watch --exit-status`) |
-| 07 | Primera ingesta | `vector_db/chroma_storage.tar.gz` existe en el bucket | `ingest.yml` ya se encadena solo; espera a que termine |
+| 06 | Imagen | ECR tiene `anybuddy-ingestion` del último commit de main que cambió la ingesta, o de uno posterior | Si no hay un build en curso, `gh workflow run build-ingest.yml`; espera (`gh run watch --exit-status`) |
+| 07 | Primera ingesta | `vector_db/chroma_storage.tar.gz` existe en el bucket y no hay una ingesta en curso | Espera la ingesta encadenada por el build; si no aparece, lanza `ingest.yml` |
 
 **Costo:** nada fijo. El runner es gratis porque el repo es público; S3 y ECR cuestan centavos al mes.
 
@@ -224,8 +224,9 @@ sistema real como lo usaría un alumno, y una prueba del setup mismo.
 ### 8.1. `make ingest-test`
 
 1. Corre la ingesta en local contra el `faqs.txt` del repo (`run_local.sh`, sin AWS).
-2. Abre la base resultante y comprueba que la colección existe, que tiene tantos fragmentos como produce el chunking
-   y que una pregunta conocida del reglamento trae su fragmento entre los primeros resultados.
+2. Abre la base resultante (`setup/ingest/check_db.py`, dentro de la misma imagen) y comprueba que la colección existe,
+   que tiene tantos fragmentos como produce el chunking y que tres preguntas conocidas, escritas como las haría un
+   alumno, traen su fragmento entre los 3 primeros. Usa el mismo modelo y la misma consulta que la api.
 3. Si la ingesta remota está creada, comprueba también que el objeto de S3 es más nuevo que el último commit del
    `faqs.txt`.
 

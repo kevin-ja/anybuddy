@@ -9,7 +9,7 @@ hr() { echo "──────────────────────�
 
 IMAGE_NAME="anybuddy-ingestion"
 DOCKERFILE="pipelines/ingestion/Dockerfile"
-ENV_FILE="pipelines/ingestion/.env"
+ENV_FILE="${ENV_FILE:-pipelines/ingestion/.env}"
 
 # Local host directory to store the vector database.
 HOST_DB_PATH="${HOST_DB_PATH:-pipelines/ingestion/chroma_storage}"
@@ -17,6 +17,9 @@ case "$HOST_DB_PATH" in
   /*) : ;;                               
   *)  HOST_DB_PATH="$REPO_ROOT/$HOST_DB_PATH" ;;
 esac
+
+# Cache del modelo de embedding en el host: así no se baja del Release en cada corrida.
+HOST_MODELS_PATH="${HOST_MODELS_PATH:-$REPO_ROOT/pipelines/ingestion/models}"
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "❌ no existe $ENV_FILE (copiá .env.example)" >&2
@@ -27,7 +30,7 @@ hr
 echo "📂  [1/3] Seteo del host Chroma local"
 hr
 echo
-mkdir -p "$HOST_DB_PATH"
+mkdir -p "$HOST_DB_PATH" "$HOST_MODELS_PATH"
 echo
 
 hr
@@ -44,6 +47,7 @@ echo
 docker run --rm \
   --env-file "$ENV_FILE" \
   -v "$HOST_DB_PATH:/data/chroma_storage" \
+  -v "$HOST_MODELS_PATH:/app/pipelines/ingestion/models" \
   "$IMAGE_NAME"
 echo
 

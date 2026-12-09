@@ -59,3 +59,18 @@ run_step() {
   if [ ${#TODO[@]} -gt 0 ]; then die "No quedó como se esperaba (ver arriba)."; fi
   exit 0
 }
+
+# Para test.sh y run.sh, que no siguen review → apply: corren `body` y fallan si quedó algún todo.
+run_task() {
+  WORK="$(mktemp -d)" || die "No se pudo crear una carpeta temporal."
+  LOG="$WORK/log"
+  : > "$LOG"
+  trap cleanup EXIT
+  trap 'exit 130' INT TERM
+  use_path
+  if [ "$HAVE_ENV" = "1" ]; then use_profile; fi
+  TODO=()
+  body
+  if [ ${#TODO[@]} -gt 0 ]; then die "${#TODO[@]} comprobaciones fallaron (ver arriba)."; fi
+  exit 0
+}
