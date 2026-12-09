@@ -38,18 +38,22 @@ Las **credenciales de AWS no van en ninguno de los dos**: no hay claves fijas en
 SSO en el navegador y recibe credenciales temporales; el paso 02 crea el perfil de la CLI con los datos de `.env` y
 hace el login. Desaparecen el usuario IAM `anybuddy-terraform` y el archivo `.env.aws`.
 
-Los valores que salen de la infra **no los escribe nadie**: `setup/` los arma desde los outputs de Terraform y los
-agrega al secret antes de subirlo (`VECTOR_DB_S3_BUCKET`, `S3_INDEX_URI`, `AWS_REGION`, `APP_ENV=production`,
-`CHROMA_HOST`, `CHROMA_PORT`, `FASTAPI_URL`, `MODELS_CACHE_DIR`). Así `.env.prod` se reduce a los tres secretos reales.
+Los valores que no son secretos **no los escribe nadie**: `setup/` los arma y los agrega al secret antes de subirlo
+(`VECTOR_DB_S3_BUCKET`, `VECTOR_DB_S3_PREFIX=vector_db/`, `S3_INDEX_URI`, `AWS_REGION`, `APP_ENV=production`,
+`CHROMA_HOST`, `CHROMA_PORT`, `CHROMA_COLLECTION_NAME`, `FASTAPI_URL`, `MODELS_CACHE_DIR`). El bucket sale de la
+convención de nombres (`anybuddy-artifacts-<cuenta>`), no de un output, así `ENV_PROD` se arma igual sin importar qué
+sistema se creó primero. `.env.prod` se reduce a los tres secretos reales.
+
+El `.env` de desarrollo de antes se renombró a `.env.old` (gitignored) y no lo lee nadie.
 
 ### 2.1. Credenciales de AWS: SSO y permisos versionados
 
 **Una vez por cuenta de AWS** (un admin, en la consola):
 
 1. Activar IAM Identity Center y crear el usuario. Si ya está activado, se reutiliza.
-2. Crear en IAM la política `iac-anybuddy`. El paso 02 la deja en `setup/logs/aws-policies/` con la cuenta ya puesta,
-   lista para pegar; el JSON del repo (`infra/terraform/bootstrap/policies/iac-anybuddy.json`) conserva el marcador
-   `ACCOUNT_ID`.
+2. Crear en IAM la política `iac-anybuddy`. El paso 02 la deja en `setup/logs/aws-policies/` con la cuenta y la región
+   ya puestas, lista para pegar; el JSON del repo (`infra/terraform/bootstrap/policies/iac-anybuddy.json`) conserva los
+   marcadores `ACCOUNT_ID` y `REGION`.
 3. Crear el permission set `AnybuddyIaC` con esa política (*Customer managed policies*) y asignárselo al usuario en la
    cuenta.
 
@@ -142,29 +146,55 @@ Más tres de uso diario:
 **Orden desde cero:** `make serve-create` → `make ingest-create`. Los dos aseguran la infra compartida, así que
 cualquiera de los dos puede ir primero, pero así el bot queda respondiendo en cuanto termina la ingesta.
 
-**Apagar:** `serve-destroy` primero. `destroy` solo borra lo que cobra o lo que es del sistema; nunca el bucket del
-estado (tiene `prevent_destroy`).
+**Apagar:** en cualquier orden. Cada `destroy` borra el stack entero de su sistema (§6) y nada más; la base (bucket
+del estado y proveedor OIDC) no se borra nunca desde `make`.
 
 
-## 6. Pasos
+## 6. La infra, en dos sistemas
 
-### 6.1. Compartidos (`setup/shared/`)
+Terraform se parte en tres stacks, cada uno con su propio estado en el bucket del tfstate. Así cada sistema se crea y
+se apaga entero sin tocar el otro, con un `terraform destroy` normal y sin variables que prendan o apaguen piezas.
+
+| Stack | Estado | Qué crea | Se borra con |
+|---|---|---|---|
+| `bootstrap/` (base) | `bootstrap/terraform.tfstate` | Bucket del tfstate y proveedor OIDC de GitHub (o lo reutiliza si la cuenta ya tiene uno) | Nunca desde `make` |
+| `ingest/` | `tfstate/ingest.tfstate` | Bucket `anybuddy-artifacts-<cuenta>` (`vector_db/`), ECR `anybuddy-ingestion`, rol `anybuddy-gha-ingest` | `make ingest-destroy` |
+| `serve/` | `tfstate/serve.tfstate` | Red, EC2 con su rol, ECR `anybuddy-api` y `anybuddy-bot`, bucket `anybuddy-ansible-<cuenta>` (buzón de Ansible), rol `anybuddy-gha-serve` | `make serve-destroy` |
+
+Por qué así:
+
+- **El OIDC va a la base** porque los dos sistemas lo usan y AWS admite uno solo por cuenta.
+- **Un rol de GitHub por sistema**: el de ingesta no puede tocar el EC2 y el del servicio no puede escribir la base
+  vectorial. En GitHub quedan dos variables, `AWS_ROLE_ARN_INGEST` y `AWS_ROLE_ARN_SERVE`.
+- **El servicio no depende del estado de la ingesta**: lee `vector_db/` del bucket por su nombre, que es fijo. Por
+  eso cualquiera de los dos se puede crear primero; si la base todavía no existe, el paso 08 lo avisa.
+- **El buzón de Ansible es del servicio**: antes vivía en el bucket de artefactos, y apagar la ingesta habría roto los
+  deploys.
+- **Apagar la ingesta borra su bucket** (`force_destroy`): `vector_db/` se regenera corriendo la ingesta.
+
+Los módulos actuales se reparten entre los dos stacks; no se reescriben, salvo `iam`, que se parte en uno por sistema.
+
+## 7. Pasos
+
+### 7.1. Compartidos (`setup/shared/`)
 
 | # | Paso | review | apply |
 |---|---|---|---|
 | 01 | Herramientas | `terraform` ≥ 1.10, `aws`, `gh`, `jq`, `docker`, `curl`, `session-manager-plugin` | Instala con Homebrew lo que falte |
 | 02 | Sesiones | Perfil SSO con la cuenta y el rol de `.env`; la política de la cuenta igual a la del repo; `gh auth status` con permisos de admin sobre `GITHUB_REPO` | Crea el perfil y hace `aws sso login`; si falta el rol, genera la política lista para pegar; `gh auth login` |
-| 03 | Estado de Terraform | El bucket `<project>-tfstate-<cuenta>` existe y `backend.hcl` apunta a él | `bootstrap/`: `apply` + `init -migrate-state -force-copy` |
-| 04 | Infra | `terraform plan` sin cambios | Muestra el plan, pide confirmar y aplica |
-| 05 | GitHub | `AWS_ROLE_ARN` y `TFSTATE_BUCKET` coinciden con los outputs; `ENV_PROD` existe | Las carga con `gh variable set` y `gh secret set ENV_PROD` (secretos de `.env.prod` + valores de la infra) |
+| 03 | Base | El bucket `<project>-tfstate-<cuenta>` y el proveedor OIDC existen; los `backend.hcl` de los dos stacks apuntan al bucket | `bootstrap/`: `apply` + `init -migrate-state -force-copy` |
+| 04 | Infra del sistema | `terraform plan` del stack del sistema sin cambios | Muestra el plan, pide confirmar y aplica |
+| 05 | GitHub | `AWS_ROLE_ARN_<SISTEMA>` y `TFSTATE_BUCKET` coinciden con los outputs; `ENV_PROD` existe | Las carga con `gh variable set` y `gh secret set ENV_PROD` (secretos de `.env.prod` + valores armados por `setup/`) |
 
-El paso 04 resuelve dos casos de borde que en smartestate ya aparecieron:
+Los pasos 04 y 05 son el mismo archivo para los dos sistemas: reciben el stack y el nombre del rol desde `system.sh`.
 
-- **Proveedor OIDC de GitHub**: AWS admite uno por cuenta. Si ya existe porque otro proyecto lo creó, se reutiliza en
-  vez de fallar (una variable `create_github_oidc_provider` en `modules/iam`).
+El paso 03 resuelve dos casos de borde que en smartestate ya aparecieron:
+
+- **Proveedor OIDC de GitHub**: AWS admite uno por cuenta. Si ya existe porque otro proyecto lo creó (en esta cuenta,
+  smartestate), se reutiliza en vez de fallar (variable `create_github_oidc_provider` en `bootstrap/`).
 - **`github_repo`** sale de `GITHUB_REPO` en `.env`, así un fork autoriza a su propio repo y no al original.
 
-### 6.2. Ingesta (`setup/ingest/`)
+### 7.2. Ingesta (`setup/ingest/`)
 
 | # | Paso | review | apply |
 |---|---|---|---|
@@ -174,7 +204,7 @@ El paso 04 resuelve dos casos de borde que en smartestate ya aparecieron:
 
 **Costo:** nada fijo. El runner es gratis porque el repo es público; S3 y ECR cuestan centavos al mes.
 
-### 6.3. Servicio (`setup/serve/`)
+### 7.3. Servicio (`setup/serve/`)
 
 | # | Paso | review | apply |
 |---|---|---|---|
@@ -186,12 +216,12 @@ El paso 04 resuelve dos casos de borde que en smartestate ya aparecieron:
 **Costo:** desde el paso 04, el EC2 `t3.medium` (~USD 30–35 al mes). `make serve-destroy` lo apaga.
 
 
-## 7. Probado de punta a punta
+## 8. Probado de punta a punta
 
 Un setup que termina en verde no prueba que el sistema funcione. Por eso cada sistema tiene un `test`, que usa el
 sistema real como lo usaría un alumno, y una prueba del setup mismo.
 
-### 7.1. `make ingest-test`
+### 8.1. `make ingest-test`
 
 1. Corre la ingesta en local contra el `faqs.txt` del repo (`run_local.sh`, sin AWS).
 2. Abre la base resultante y comprueba que la colección existe, que tiene tantos fragmentos como produce el chunking
@@ -199,7 +229,7 @@ sistema real como lo usaría un alumno, y una prueba del setup mismo.
 3. Si la ingesta remota está creada, comprueba también que el objeto de S3 es más nuevo que el último commit del
    `faqs.txt`.
 
-### 7.2. `make serve-test`
+### 8.2. `make serve-test`
 
 Todo por SSM, desde adentro del EC2 (la api solo escucha en `127.0.0.1`):
 
@@ -212,7 +242,7 @@ Todo por SSM, desde adentro del EC2 (la api solo escucha en `127.0.0.1`):
 No prueba Discord: eso exigiría un segundo bot. El paso 07 sí comprueba que el contenedor del bot está `Up` y que su
 log no tiene errores de login.
 
-### 7.3. La prueba del setup
+### 8.3. La prueba del setup
 
 El setup se considera probado cuando este ciclo corre limpio en una cuenta de AWS sin nada del proyecto:
 
@@ -230,41 +260,56 @@ En CI, sin AWS: `shellcheck` sobre `setup/`, `terraform fmt -check` y `validate`
 ingest-test` solo la parte local.
 
 
-## 8. Eficiencia
+## 9. Eficiencia
 
 - **No rehacer lo que ya existe**: el paso de imágenes mira si ECR ya tiene la del `sha` actual antes de lanzar un
   build de 15 minutos.
 - **Esperar en vez de adivinar**: `gh run watch --exit-status` y un sondeo de SSM, en lugar de `sleep` fijos.
-- **Una sola ronda de Terraform** para los dos sistemas: la infra es compartida y el paso 04 es el mismo.
+- **Cada sistema aplica solo su stack**: crear la ingesta no planifica la red ni el EC2.
 - **Los modelos no pasan por la máquina del ingeniero**: los baja cada contenedor del Release, con cache.
 
 
-## 9. Cambios que necesita el código actual
+## 10. Cambios que necesita el código actual
 
-1. `terraform.tfvars`: `github_repo` sale de `.env` (`TF_VAR_github_repo`), no fijo.
-2. `modules/iam`: variable `create_github_oidc_provider` para reutilizar un proveedor OIDC existente.
-3. `bootstrap/`: admite `-force-copy` en la migración, para correr sin preguntar.
-4. `.env.prod.example`: se reduce a los tres secretos; el resto lo arma `setup/`.
-5. `.gitignore`: `setup/logs/`.
-6. `infra/terraform/bootstrap/policies/iac-anybuddy.json`: la política de Terraform, versionada, con `ACCOUNT_ID` como
-   marcador. Sale de la `terraform-policy` actual, acotada a `anybuddy-*`.
-7. Fuera `.env.aws` y el usuario IAM `anybuddy-terraform`, una vez que SSO funcione.
-8. `docs/setup.md` nuevo, con los comandos y los requisitos (el equivalente al de smartestate).
+1. Terraform en tres stacks (§6): `bootstrap/` suma el proveedor OIDC; nuevos `ingest/` y `serve/`, cada uno con su
+   `backend.hcl` (los escribe `bootstrap/`); `modules/iam` se parte en un rol por sistema.
+2. `github_repo` sale de `.env` (`TF_VAR_github_repo`), no fijo en `terraform.tfvars`.
+3. `bootstrap/`: variable `create_github_oidc_provider` para reutilizar un proveedor OIDC existente, y `-force-copy` en
+   la migración, para correr sin preguntar.
+4. Workflows: `AWS_ROLE_ARN_INGEST` en `build-ingest` e `ingest`; `AWS_ROLE_ARN_SERVE` y la key
+   `tfstate/serve.tfstate` en `build-app`, `deploy-app` y `deploy-db-vector`. Ansible usa el bucket
+   `anybuddy-ansible-<cuenta>`.
+5. ✅ Política `iac-anybuddy`: suma el bucket `anybuddy-ansible-<cuenta>`.
+6. `.env.prod.example`: se reduce a los tres secretos; el resto lo arma `setup/`.
+7. ✅ `.gitignore`: `setup/logs/` y `.env.old`.
+8. ✅ `infra/terraform/bootstrap/policies/iac-anybuddy.json`: la política de Terraform, versionada, con `ACCOUNT_ID` y
+   `REGION` como marcadores. Escrita desde el código de Terraform y acotada a `anybuddy-*`; su `README.md` explica cómo
+   instalarla.
+9. ✅ Fuera `.env.aws` y el usuario IAM `anybuddy-terraform` (2026-12-09, con SSO ya probado).
+10. `docs/setup.md` nuevo, con los comandos y los requisitos (el equivalente al de smartestate).
 
 
-## 10. Fases
+## 11. Fases
 
 | Fase | Qué | Listo cuando |
 |---|---|---|
-| 1 | `common/`, `run.sh`, `Makefile`, `.env.example` y los pasos compartidos 01–05 | `make serve-check` lista lo que falta en una cuenta vacía |
+| 1 | Terraform en tres stacks (§6); `common/`, `run.sh`, `Makefile`, `.env.example` y los pasos compartidos 01–05 | `make serve-check` lista lo que falta en una cuenta vacía |
 | 2 | Pasos de la ingesta y `ingest-test` | `make ingest-create` y `make ingest-test` en verde |
 | 3 | Pasos del servicio y `serve-test` | `make serve-create` y `make serve-test` en verde |
-| 4 | `destroy` de los dos | El ciclo completo de §7.3 corre limpio |
+| 4 | `destroy` de los dos | El ciclo completo de §8.3 corre limpio |
 | 5 | `docs/setup.md` y CI | Otra persona lo corre solo con la doc |
 
 
-## 11. Decisiones tomadas
+## 12. Decisiones tomadas
 
 - **Autenticación de AWS: SSO** (IAM Identity Center), como en smartestate. Sin claves fijas en disco ni en el repo.
 - **Permisos de Terraform: versionados** en `bootstrap/policies/`, para que una cuenta nueva no dependa de copiar una
   política que solo existe en la consola.
+- **`.env` es del setup**; el `.env` de desarrollo anterior pasó a `.env.old`.
+- **La infra se parte en dos sistemas** (§6), con la base compartida aparte: cada `destroy` es un `terraform destroy`
+  de su stack.
+- **Las variables que no son secretas las arma `setup/`**, incluidas `VECTOR_DB_S3_PREFIX` y `CHROMA_COLLECTION_NAME`.
+- **El setup trabaja sobre `main`**: la fase 1 se hace en `reproducibilidad`, que se mergea antes de la fase 2, porque
+  los workflows solo se encadenan en `main`.
+- **La prueba desde cero se corre en la cuenta actual** (`176285591978`): el 2026-12-09 se borró toda la infra vieja y
+  quedó vacía, salvo el proveedor OIDC que comparte con smartestate.
