@@ -76,3 +76,14 @@ last_commit() {
   OUT_SHA="$(git -C "$ROOT" log -1 --format=%H "origin/$WORKFLOW_REF" -- "$@" ':(exclude)*.md')"
   [ -n "$OUT_SHA" ] || die "No se encontró ningún commit de main que toque $*."
 }
+
+# chained_run <archivo.yml> -> espera hasta un minuto a que GitHub cree la corrida encadenada (workflow_run) a la que
+# acaba de terminar, y deja su id en RUN_ID. 1 si no aparece.
+chained_run() {
+  local n=0
+  while [ "$n" -lt 6 ]; do
+    active_run "$1" && return 0
+    sleep 10; n=$((n + 1))
+  done
+  return 1
+}

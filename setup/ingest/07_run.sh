@@ -19,17 +19,8 @@ review() {
 }
 
 # Recién terminado build-ingest, GitHub tarda unos segundos en crear la ingesta encadenada.
-wait_chained() {
-  local n=0
-  while [ "$n" -lt 6 ]; do
-    active_run ingest.yml && return 0
-    sleep 10; n=$((n + 1))
-  done
-  return 1
-}
-
 apply() {
-  if [ "$DO_WAIT" -eq 0 ] && ! wait_chained; then dispatch_run ingest.yml; fi
+  if [ "$DO_WAIT" -eq 0 ] && ! chained_run ingest.yml; then dispatch_run ingest.yml; fi
   wait_run ingest.yml "$RUN_ID" || die "La ingesta no terminó bien."
 }
 

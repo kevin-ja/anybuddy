@@ -141,7 +141,7 @@ Más tres de uso diario:
 |---|---|
 | `make ingest-run` | Lanza `ingest.yml` y espera a que termine (por ejemplo, para reintentar) |
 | `make ingest-local` | Corre la ingesta en tu máquina, sin AWS (`run_local.sh`) |
-| `make serve-status` | `docker compose ps` y memoria del EC2, por SSM |
+| `make serve-status` | `docker ps` y memoria del EC2, por SSM |
 
 **Orden desde cero:** `make serve-create` → `make ingest-create`. Los dos aseguran la infra compartida, así que
 cualquiera de los dos puede ir primero, pero así el bot queda respondiendo en cuanto termina la ingesta.
@@ -209,8 +209,8 @@ El paso 03 resuelve dos casos de borde que en smartestate ya aparecieron:
 | # | Paso | review | apply |
 |---|---|---|---|
 | 01–05 | Compartidos | | |
-| 06 | Imágenes | ECR tiene `anybuddy-api` y `anybuddy-bot` del `sha` de main | `gh workflow run build-app.yml` y espera |
-| 07 | Deploy | Por SSM: los tres contenedores `Up`, y `curl 127.0.0.1:8080/health` da 200 | `deploy-app.yml` se encadena solo; espera |
+| 06 | Imágenes | ECR tiene `anybuddy-api` y `anybuddy-bot` del último commit de main que cambió cada una, o de uno posterior | Si no hay un build en curso, `gh workflow run build-app.yml` (a mano construye las dos) y espera |
+| 07 | Deploy | Por SSM: los tres contenedores `Up`, `curl 127.0.0.1:8080/health` da 200 y el log del bot dice que se conectó a Discord | Espera el `deploy-app.yml` encadenado al build o lo lanza; después reintenta la revisión hasta 10 min (la api baja los modelos al arrancar) |
 | 08 | Base de datos vectorial | Hay `chroma.sqlite3` en `/data/chroma_storage` del EC2 | Si ya está en S3, `gh workflow run deploy-db-vector.yml`; si no, avisa: `make ingest-create` |
 
 **Costo:** desde el paso 04, el EC2 `t3.medium` (~USD 30–35 al mes). `make serve-destroy` lo apaga.
