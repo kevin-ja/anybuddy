@@ -4,7 +4,6 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../common/step.sh"
 
 body() {
-  [ "$HAVE_ENV" = "1" ] || die "serve-status necesita .env."
   check_aws
   if ! find_instance; then warn "No hay un EC2 del servicio prendido."; return; fi
   ok "EC2: $INSTANCE_ID"

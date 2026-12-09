@@ -76,7 +76,7 @@ lo lee de la variable de entorno del mismo nombre. Se pasa por entorno y no por
 
 En la caja queda en `/opt/anybuddy/.env.prod` con permisos `0600`.
 
-Lo arma y lo sube `setup/` (paso 05): los tres secretos de `.env.prod` mas los valores fijos. No lleva
+Lo arma y lo sube `setup/` (paso 05): los tres secretos del `.env` de la raiz mas los valores fijos. No lleva
 `AWS_ACCESS_KEY_ID` ni `AWS_SECRET_ACCESS_KEY`: en la caja las credenciales salen
 del instance profile del EC2, y en la ingesta el workflow las pasa con `-e`. Y `CHROMA_HOST` es
 `vector-db` (el nombre del servicio de compose), no `localhost`.
@@ -90,7 +90,7 @@ pip install ansible boto3
 ansible-galaxy collection install amazon.aws
 
 cd infra/ansible
-export ENV_PROD="$(cat /ruta/a/tu/.env.prod)"
+export ENV_PROD="$(cat /ruta/al/env-prod-completo)"   # el mismo contenido que el secret ENV_PROD
 
 ansible-playbook playbook.yml \
   -e instance_id=$(terraform -chdir=../terraform/serve output -raw instance_id) \

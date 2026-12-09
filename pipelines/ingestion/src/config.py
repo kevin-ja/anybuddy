@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings
@@ -9,8 +8,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    # --- APP MODE ---
-    app_env: Literal["local", "production"] = Field(alias="APP_ENV", default="local")
     # only for testing
     openai_api_key: str = Field(alias="OPENAI_API_KEY", default="")
 
@@ -27,7 +24,7 @@ class Settings(BaseSettings):
         alias="VECTOR_DB_PATH", default=Path("/data/chroma_storage")
     )
 
-    # --- AWS S3 SINK (solo en production) ---
+    # --- AWS S3 SINK ---
     aws_region: str = Field(alias="AWS_REGION", default="")
     vector_db_s3_bucket: str = Field(alias="VECTOR_DB_S3_BUCKET", default="")
     vector_db_s3_prefix: str = Field(alias="VECTOR_DB_S3_PREFIX", default="")
@@ -44,10 +41,6 @@ class Settings(BaseSettings):
     hnsw_construction_ef: int = Field(alias="HNSW_CONSTRUCTION_EF", default=100)
     # Linterna de 50 sospechosos en el suelo
     hnsw_search_ef: int = Field(alias="HNSW_SEARCH_EF", default=50)
-
-    @property
-    def is_local(self) -> bool:
-        return self.app_env == "local"
 
 
 settings = Settings()

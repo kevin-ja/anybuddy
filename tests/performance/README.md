@@ -48,7 +48,7 @@ mkdir -p tests/performance/resultados     # Locust no la crea sola
 Levantar el tunel en OTRA terminal y dejarlo abierto:
 
 ```bash
-INSTANCE_ID=$(terraform -chdir=infra/terraform output -raw instance_id)
+INSTANCE_ID=$(terraform -chdir=infra/terraform/serve output -raw instance_id)
 
 aws ssm start-session \
   --target "$INSTANCE_ID" \

@@ -149,7 +149,7 @@ Si hubo cambios en pipelines/ingestion/ (código o faqs.txt)
              lee el faqs.txt (viene en la imagen) y baja el modelo de
              embeddings del GitHub Release, comprobando su sha256
              chunking + embeddings → arma Chroma DENTRO del contenedor
-             APP_ENV=production → comprime y sube a s3://…/vector_db/
+             comprime y sube a s3://…/vector_db/
         · el disco del runner se tira a la basura al terminar el job
    │
    ▼

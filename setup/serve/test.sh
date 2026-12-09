@@ -20,7 +20,6 @@ ask() {
 
 body() {
   local line question tool pattern response degraded total
-  [ "$HAVE_ENV" = "1" ] || die "serve-test necesita .env: prueba el EC2 de tu cuenta."
   check_aws
   if ! find_instance; then todo "EC2: no hay uno prendido (make serve-create)"; return; fi
   # shellcheck disable=SC2034  # lo lee ssm_run
