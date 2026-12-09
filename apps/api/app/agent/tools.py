@@ -30,19 +30,9 @@ RERANKER_BEST_N_CHUNKS = settings.reranker_best_n_chunks
 # fuera como un 200 OK perfectamente sano.
 KNOWLEDGE_BASE_ERROR_PREFIX = "[Knowledge Base Error]"
 
-embedding_dir = ensure_embedding_model(
-    settings.models_cache_dir,
-    bucket=settings.s3_bucket_name,
-    key=settings.embedding_model_s3_key,
-    region=settings.aws_region,
-)
-
-reranker_dir = ensure_reranker_model(
-    settings.models_cache_dir,
-    bucket=settings.s3_bucket_name,
-    key=settings.reranker_model_s3_key,
-    region=settings.aws_region,
-)
+# Origen y sha256 de los dos modelos: packages/model_loader/manifest.py.
+embedding_dir = ensure_embedding_model(settings.models_cache_dir)
+reranker_dir = ensure_reranker_model(settings.models_cache_dir)
 
 EMBEDDING_MODEL = SentenceTransformer(str(embedding_dir))
 RERANKER_MODEL  = CrossEncoder(str(reranker_dir))

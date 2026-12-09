@@ -162,7 +162,7 @@ jobs:
           # El ARN de un rol no es un secreto: es un identificador público,
           # inútil sin un token OIDC firmado por GitHub desde este repo.
           # Por eso va en Variables y no en Secrets.
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN_SERVE }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login en ECR

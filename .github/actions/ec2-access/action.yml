@@ -29,8 +29,8 @@ inputs:
   role-arn:
     description: Rol que el runner asume por OIDC (sin access keys).
     required: true
-  artifacts-bucket:
-    description: Bucket de S3 donde vive el tfstate.
+  tfstate-bucket:
+    description: Bucket de S3 donde vive el tfstate (el que crea infra/terraform/bootstrap).
     required: true
   tfstate-key:
     description: Key del tfstate dentro de ese bucket.
@@ -43,6 +43,9 @@ outputs:
   ecr_registry:
     description: Host del registry de ECR, leido del tfstate.
     value: ${{ steps.infra.outputs.ecr_registry }}
+  ansible_bucket:
+    description: Bucket que Ansible usa de buzon para pasarle ficheros al EC2, leido del tfstate.
+    value: ${{ steps.infra.outputs.ansible_bucket }}
 
 runs:
   using: composite
@@ -78,18 +81,19 @@ runs:
     # El id de la instancia no se hardcodea: sale del tfstate, asi que si el
     # EC2 se recrea los workflows siguen andando sin tocar nada en GitHub.
     #
-    # Se baja el objeto con "aws s3 cp" en vez de usar "terraform output" a
-    # proposito: el backend S3 de Terraform necesita s3:ListBucket sobre el
-    # prefijo tfstate/ para inicializarse, y la policy del runner no lo tiene.
+    # Se baja el objeto con "aws s3 cp" en vez de usar "terraform output": asi
+    # el runner no instala Terraform ni inicializa el backend (que ademas pide
+    # s3:ListBucket) solo para leer dos valores.
     - name: Leer los datos de la infra desde el tfstate
       id: infra
       shell: bash
       run: |
         set -euo pipefail
-        aws s3 cp "s3://${{ inputs.artifacts-bucket }}/${{ inputs.tfstate-key }}" tfstate.json
+        aws s3 cp "s3://${{ inputs.tfstate-bucket }}/${{ inputs.tfstate-key }}" tfstate.json
 
         INSTANCE_ID="$(jq -r '.outputs.instance_id.value' tfstate.json)"
         ECR_REGISTRY="$(jq -r '.outputs.ecr_repository_urls.value | to_entries[0].value | split("/")[0]' tfstate.json)"
+        ANSIBLE_BUCKET="$(jq -r '.outputs.ansible_bucket.value' tfstate.json)"
         rm -f tfstate.json
 
         if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "null" ]; then
@@ -100,9 +104,14 @@ runs:
           echo "::error::No se pudo leer ecr_repository_urls del tfstate."
           exit 1
         fi
+        if [ -z "$ANSIBLE_BUCKET" ] || [ "$ANSIBLE_BUCKET" = "null" ]; then
+          echo "::error::No se pudo leer ansible_bucket del tfstate. ¿Se corrio terraform apply en infra/terraform/serve?"
+          exit 1
+        fi
 
         echo "instance_id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
         echo "ecr_registry=$ECR_REGISTRY" >> "$GITHUB_OUTPUT"
+        echo "ansible_bucket=$ANSIBLE_BUCKET" >> "$GITHUB_OUTPUT"
         echo "Instancia $INSTANCE_ID, registry $ECR_REGISTRY"
 
     # El agente de SSM tarda 1-2 min en registrarse despues de un arranque. Sin

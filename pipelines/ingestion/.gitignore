@@ -1,10 +1,8 @@
-# Artefactos locales de dev — NUNCA se commitean (en prod viven en S3)
+# Artefactos locales de dev. El faqs.txt (knowledge_base/) SI se versiona.
 
-# INPUT: corpus (faqs.txt) — prod: S3 anybuddy-knowledge
-knowledge_base/
-# INPUT: modelo embedding — prod: S3 (prefix de modelos)
-.models_cache/
-# OUTPUT: vector db — prod: S3 anybuddy-artifacts
+# Cache del modelo de embedding (se baja del GitHub Release)
+models/
+# OUTPUT: vector db (en production se publica en S3)
 chroma_storage/
 
 # secretos

@@ -1,8 +1,7 @@
 """
 Publica el OUTPUT de la Ingestion (el SINK).
 
-Mientras sources.py resuelve los INPUTS (S3 -> local), este modulo hace lo
-inverso. La vector DB SIEMPRE se construye en local (chroma_storage/); lo que
+Mientras sources.py resuelve los INPUTS, este modulo publica el resultado. La vector DB SIEMPRE se construye en local (chroma_storage/); lo que
 cambia segun el entorno es que se hace con ella despues:
 - local      -> nada: la DB queda en disco, lista para iterar.
 - production -> se comprime a .tar.gz y se publica en S3.
@@ -11,7 +10,8 @@ ingest.py no sabe de boto3 ni de tar.gz: solo llama a publish_outputs() y toda
 la logica de infraestructura vive aqui.
 """
 
-from model_loader.storage import get_s3_client
+import boto3
+
 from src.config import Settings
 from src.utils import compress_dir
 
@@ -31,8 +31,10 @@ def publish_outputs(settings: Settings) -> str | None:
         return None
 
     # production: comprimir y publicar en S3.
-    if not settings.vector_db_s3_bucket:
-        raise SystemExit("❌ APP_ENV=production requiere VECTOR_DB_S3_BUCKET")
+    if not settings.vector_db_s3_bucket or not settings.aws_region:
+        raise SystemExit(
+            "❌ APP_ENV=production requiere VECTOR_DB_S3_BUCKET y AWS_REGION"
+        )
 
     name = settings.vector_db_path.name  # p.ej. "chroma_storage"
     tar_path = settings.vector_db_path.parent / f"{name}.tar.gz"
@@ -50,7 +52,7 @@ def publish_outputs(settings: Settings) -> str | None:
     # runner de GitHub y entran al contenedor por -e desde el workflow. Si esto
     # falla con NoCredentialsError, el problema esta ahi y no en la policy.
     print(f"📤 Subiendo a s3://{settings.vector_db_s3_bucket}/{key} ...")
-    get_s3_client(settings.aws_region).upload_file(
+    boto3.client("s3", region_name=settings.aws_region).upload_file(
         str(tar_path), settings.vector_db_s3_bucket, key
     )
 

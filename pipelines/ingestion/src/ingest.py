@@ -97,7 +97,7 @@ def smart_recursive_splitter(text, chunk_size=500, chunk_overlap=50):
 
 def run_ingestion():
 
-    # Resuelve inputs segun APP_ENV: en local valida disco, en prod baja de S3.
+    # Resuelve los inputs: el faqs.txt del repo y el modelo del GitHub Release.
     inputs = ensure_inputs(settings)
 
     print(f"📖 Leyendo el knowledge base desde {inputs.knowledge_path}...")
@@ -118,7 +118,7 @@ def run_ingestion():
 
     # Creación de la DB Vectorial con ChromaDB ---------------------------------------------
 
-    # 5. Inicializar el cliente y pasar los parámetros sagrados en el metadata
+    # Inicializar el cliente y pasar los parámetros HNSW en el metadata
     print("🗄️ Conectando al almacenamiento local de ChromaDB...")
     chroma_client = chromadb.PersistentClient(path=str(VECTOR_DATABASE_PATH))
 
@@ -127,8 +127,9 @@ def run_ingestion():
         metadata=HNSW_CONFIG,
     )
 
-    # Los ids son chunk_0..N y esto es add(), no upsert: sale bien solo porque
-    # el contenedor arranca siempre con chroma_storage vacío.
+    # Los ids son chunk_0..N y esto es add(), no upsert: sale bien solo si
+    # chroma_storage arranca vacío. En el runner siempre; en local, run_local.sh
+    # monta una carpeta del host que sobrevive entre corridas: vaciarla antes.
     ids = [f"chunk_{i}" for i in range(len(chunks))]
     collection.add(ids=ids, embeddings=embeddings, documents=chunks)
 

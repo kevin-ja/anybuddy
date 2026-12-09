@@ -20,7 +20,7 @@
 **/.venv
 **/venv
 
-# --- Artefactos de datos del pipeline (en prod viven en S3) ---
-**/.models_cache
+# --- Salidas y caches locales del pipeline ---
+# El faqs.txt (knowledge_base/) SI entra: viaja dentro de la imagen de ingesta.
+pipelines/ingestion/models
 **/chroma_storage
-# pipelines/ingestion/knowledge_base

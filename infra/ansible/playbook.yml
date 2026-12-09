@@ -41,9 +41,10 @@
         that:
           - instance_id is defined and instance_id | length > 0
           - ecr_registry is defined and ecr_registry | length > 0
+          - ansible_bucket is defined and ansible_bucket | length > 0
         fail_msg: >-
-          Faltan instance_id y/o ecr_registry. Salen de `terraform output`:
-          terraform -chdir=../terraform output -raw instance_id
+          Faltan instance_id, ecr_registry y/o ansible_bucket. Salen de `terraform output`:
+          terraform -chdir=../terraform/serve output -raw instance_id
       tags: [always]
 
     - name: Leer el .env.prod del entorno
@@ -260,7 +261,7 @@
       changed_when: true
       tags: [app]
 
-    - name: Levantar los 3 contenedores (vector-db, app, discord-bot)
+    - name: Levantar los 3 contenedores (vector-db, api, bot)
       ansible.builtin.command:
         cmd: docker compose -f {{ app_dir }}/docker-compose.prod.yml up -d
       register: compose_up

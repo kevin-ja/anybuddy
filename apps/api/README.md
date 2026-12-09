@@ -4,7 +4,7 @@
 3. **discord_bot.py** empaqueta el mensaje y hace una petición HTTP POST a **FastAPI**.  
 4. **FastAPI** recibe la petición e invoca internamente a **LangGraph** (en memoria RAM).  
 5. **LangGraph** procesa el mensaje usando el LLM y las herramientas, y devuelve el texto final a **FastAPI**.  
-6. **FastAPI** responde a `discord_bot.py` con un HTTP 200 y la respuesta en JSON.  
+6. **FastAPI** responde a `discord_bot.py` con un HTTP 200 y un JSON con `response` (el texto), `degraded` (si la base vectorial falló) y `timings_ms` (en qué se fue el tiempo). El bot solo usa `response`.  
 7. **discord_bot.py** extrae el texto y utiliza el comando `await message.reply()` para enviarlo de vuelta al servidor de Discord.  
 8. **Servidor Discord** publica la respuesta y el **Alumno** la ve en su pantalla.
 
@@ -55,10 +55,10 @@ sequenceDiagram
     LangGraph-->>FastAPI: Devuelve el texto de respuesta
     FastAPI-->>DiscordBot: HTTP 200 OK (respuesta en JSON)
     Note over DiscordBot: Extrae el texto y usa await message.reply()
-    DiscordBot->>DiscordServer: Envía la respuesta vía WebSocket
+    DiscordBot->>DiscordServer: Envía la respuesta vía HTTP (API REST de Discord)
     DiscordServer-->>Alumno: Muestra la respuesta en el canal
 ```
 
-# estructura
-
+> Además de `POST /chat` existe `GET /health`, que contesta `{"status": "ok"}` sin tocar el
+> LLM ni Chroma. Sirve para saber si el proceso está vivo (lo usa el test de carga).
 

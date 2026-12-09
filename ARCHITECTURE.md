@@ -50,11 +50,12 @@ El sistema se divide en **dos procesos** que corren en momentos distintos y en
    (`restart: unless-stopped`). Corren en **el EC2**.
 
 > **La ingesta corría en el EC2 hasta el 19/08.** Se mudó al runner porque no entraba:
-> en los 2 GB de la caja conviven Chroma, la api con su reranker y el bot, y la ingesta
-> cargando el modelo de embeddings los desbordaba. La caja se quedaba sin memoria, moría
+> en los 2 GB que tenía entonces la caja (`t3.small`) convivían Chroma, la api con su
+> reranker y el bot, y la ingesta cargando el modelo de embeddings los desbordaba. La caja se quedaba sin memoria, moría
 > el agente de SSM y se caía el bot. El runner tiene 16 GB para la ingesta sola y sale $0
 > porque el repo es público. **Solo cambió la máquina:** la imagen se sigue construyendo
-> igual, sale del mismo ECR y el índice va al mismo bucket.
+> igual, sale del mismo ECR y el índice va al mismo bucket. Desde el 31/08 la caja es un
+> `t3.medium` (4 GB), pero la ingesta se quedó en el runner: ahí no compite con el servicio.
 
 - El handoff entre ambos es **S3** (buzón de artefactos, versionado recomendado).
 - La regla mental que gobierna todo: **api y bot son estado; la ingesta es un evento.**
@@ -95,15 +96,15 @@ flowchart TB
         TRG0 --> GHB
     end
 
-    subgraph AWS_STORAGE["Almacenamiento (AWS · bucket ÚNICO anybuddy-artifacts)"]
+    subgraph AWS_STORAGE["Almacenamiento (AWS · creado por Terraform)"]
         direction TB
         ECR[("ECR<br/>anybuddy-{api,bot,ingestion}")]
-        S3[("S3: anybuddy-artifacts (versionado recomendado)<br/>knowledge_base/faqs.txt<br/>models/embedding_model.tar.gz<br/>vector_db/chroma_storage.tar.gz")]
+        S3[("S3: bucket de artefactos (versionado)<br/>vector_db/chroma_storage.tar.gz")]
     end
 
     subgraph INGEST_PLANE["PLANO DE INGESTA — runner de GHA · efímero"]
         direction TB
-        TRG1["ingest.yml<br/>(tras build-ingest, o a mano si cambió el faqs.txt)"]
+        TRG1["ingest.yml<br/>(tras build-ingest: cambió el código o el faqs.txt)"]
         ING["runner: corre imagen INGESTA (--rm)<br/>→ vector_db → S3<br/>el EC2 no participa"]
         TRG1 --> ING
     end
@@ -126,7 +127,9 @@ flowchart TB
     GHB -. "workflow_run" .-> TRG1
     ECR -- "docker pull (instance profile)" --> EC2B
     ECR -- "docker pull (OIDC)" --> ING
-    S3 -- "lee knowledge_base/ + models/" --> ING
+    REL[("GitHub Release models-v1<br/>embedding · reranker")]
+    REL -- "modelo de embedding (sha256)" --> ING
+    REL -- "embedding + reranker (sha256)" --> EC2B
     ING -- "escribe vector_db/" --> S3
     ING -. "workflow_run" .-> TRG2
     S3 -- "baja vector_db/" --> EC2B
@@ -153,16 +156,17 @@ pesado —modelo de embeddings en RAM, vectorización— sucede en el runner, qu
 máquina para él solo, y la caja de producción sigue atendiendo sin enterarse.
 
 Medido el 19/08: **1m53s en el runner contra 16m23s en el EC2**, con el mismo `faqs.txt` y
-la misma imagen. La diferencia no es el CPU: en la caja, vectorizar peleaba por 2 GB de RAM
-contra Chroma, la api y el bot.
+la misma imagen. La diferencia no es el CPU: en la caja (entonces un `t3.small`), vectorizar
+peleaba por 2 GB de RAM contra Chroma, la api y el bot.
 
 ### flujo
 
-* El conocimiento fuente y el modelo de embedding viven en el bucket único
-    anybuddy-artifacts (prefijos knowledge_base/ y models/).
-* El disparador es **mixto**, el workflow `ingest.yml`:
-    **automático** cuando `build-ingest.yml` publica una imagen nueva (cambió el código de
-    la ingesta), y **manual** (`workflow_dispatch`) cuando cambió el `faqs.txt`.
+* El conocimiento fuente (`faqs.txt`) está versionado en el repo y viaja dentro de la
+    imagen. El modelo de embedding vive en el GitHub Release `models-v1` y se comprueba
+    con su sha256 (`packages/model_loader/manifest.py`).
+* El disparador es el workflow `ingest.yml`, **automático** cuando `build-ingest.yml`
+    publica una imagen nueva: cambió el código o el `faqs.txt`. A mano solo para
+    reintentar.
 * El runner baja la imagen del mismo ECR de siempre y la corre one-shot: chunking,
     embeddings e indexación con Chroma, y sube el índice comprimido a S3 (vector_db/).
     No hay Ansible ni SSM en todo el paso: el runner habla con AWS por su rol de OIDC,
@@ -176,16 +180,13 @@ contra Chroma, la api y el bot.
 Flujo completo
 
 ```
-[build-ingest.yml, o Run workflow a mano] -> [ingest.yml: GHA runner] -(docker run --rm anybuddy-ingestion: chunking, embeddings, indexación Chroma)-> [vector_db: chroma_storage.tar.gz] -(subir)-> [S3: vector_db/] -(deploy-db-vector.yml)-> [EC2: vector-db recreado]
+[build-ingest.yml] -> [ingest.yml: GHA runner] -(docker run --rm anybuddy-ingestion: chunking, embeddings, indexación Chroma)-> [vector_db: chroma_storage.tar.gz] -(subir)-> [S3: vector_db/] -(deploy-db-vector.yml)-> [EC2: vector-db recreado]
 ```
 
-> **Por qué el disparo es mixto.** Son dos situaciones distintas. Cuando cambia el
-> **código**, el sistema ya sabe que cambió: el push lo disparó, `build-ingest.yml` lo
-> construyó, y encadenar sale gratis. Sin eso, la imagen nueva se queda en ECR sin
-> ejecutarse y el bot sigue respondiendo con un índice que produjo el código viejo.
-> Cuando cambia el **`faqs.txt`**, el que se entera es una persona que va a entrar igual a
-> subir el archivo; un botón con log, historial y reintento cuesta menos que escuchar
-> eventos de S3 para deducir algo que el humano ya sabía.
+> **Por qué el `faqs.txt` va en el repo.** Antes vivía solo en S3 y cambiarlo era subirlo
+> a mano y apretar "Run workflow". En el repo, cada versión del reglamento queda en el
+> historial de git, cada imagen lleva el código y el `faqs.txt` del mismo commit, y la
+> ingesta arranca sola con el push.
 
 > **Nota — Quality gate (deepeval): recomendado, aún NO incorporado.**
 > El plan contempla un gate de calidad con `deepeval` que valide el índice
@@ -241,10 +242,10 @@ flowchart TB
     end
 
     ECR[("ECR<br/>anybuddy-{api,bot,ingestion}:&lt;tag&gt;")]
-    S3[("S3: anybuddy-artifacts<br/>vector_db/chroma_storage.tar.gz")]
+    S3[("S3: bucket de artefactos<br/>vector_db/chroma_storage.tar.gz")]
     ENV[(".env.prod (en el EC2)<br/>OPENAI_API_KEY<br/>DISCORD_BOT_TOKEN")]
 
-    subgraph EC2["EC2 (t3.small) — subred pública, SIN inbound"]
+    subgraph EC2["EC2 (t3.medium) — subred pública, SIN inbound"]
         direction TB
         AGENT["SSM Agent:<br/>Ansible: docker + login ECR + .env.prod<br/>fetch_vector_db.sh → /data<br/>docker compose pull + recrea los contenedores<br/>(NUNCA build)"]
 
@@ -288,16 +289,16 @@ flowchart TB
 
 | Componente | Dónde vive | Cómo se comunica |
 |---|---|---|
-| **Ingesta** (`ingest.py`) | contenedor efímero (`--rm`) **en el EC2** | lee `knowledge_base/` + `models/` de S3, escribe `vector_db/` en S3 |
+| **Ingesta** (`ingest.py`) | contenedor efímero (`--rm`) **en el runner de GitHub Actions** | lee el `faqs.txt` de la imagen, baja el modelo del GitHub Release y escribe `vector_db/` en S3 |
 | **Índice vectorial** (`chroma_storage`) | nace en la ingesta → **S3** → se copia al **EBS** del EC2 | Chroma lo monta como `/data` |
-| **Documentos** (`faqs.txt`) | **S3** `anybuddy-artifacts/knowledge_base/` (versionado recomendado) | la ingesta lo baja en cada corrida |
-| **Modelo de embedding** | **S3** `models/embedding_model.tar.gz` → cache en el EBS del EC2 (vía `model_loader`) | se carga en RAM al arrancar la API |
+| **Documentos** (`faqs.txt`) | **repo de git** `pipelines/ingestion/knowledge_base/` | viaja dentro de la imagen de ingesta |
+| **Modelos** (embedding y reranker) | **GitHub Release** `models-v1` → volumen `models_cache` en el EBS del EC2 (vía `model_loader`, con sha256). La ingesta baja el de embedding en el runner | se cargan en RAM al arrancar la API |
 | **vector-db** (Chroma 1.5.9) | contenedor en el **EC2** | HTTP con la API (red local) |
 | **api** (FastAPI) | contenedor en el **EC2** | HTTP con Chroma y con el bot; llama a OpenAI |
 | **bot** (discord.py) | contenedor en el **EC2** | HTTP a la API; WebSocket **saliente** a Discord |
 | **Imágenes** (api/bot/ingestion) | **ECR** `anybuddy-{api,bot,ingestion}` | el EC2 hace `pull` con su instance profile |
 | **Secretos** | secret `ENV_PROD` del repo (el `.env.prod` completo) → **`.env.prod`** en el EC2 (`0600`) | Ansible lo escribe en el deploy de la app; se inyecta a los contenedores en runtime |
-| **Playbooks** | `infra/ansible/` en el repo (`playbook.yml` con tags + `ingest.yml`) | los corre el runner de GitHub, contra el EC2 por SSM |
+| **Playbook** | `infra/ansible/` en el repo (`playbook.yml`, con tags) | los corre el runner de GitHub, contra el EC2 por SSM |
 | **Infraestructura** | `infra/terraform/` en el repo, estado en S3 | `terraform apply`, a mano |
 
 ---
@@ -316,11 +317,11 @@ flowchart TB
    > `infra/docker-compose.yml` sí usa `build: context: ..`. La diferencia es que en
    > prod esa caja **además está atendiendo usuarios**. Cuatro razones concretas:
    >
-   > 1. **RAM.** El EC2 es `t3.small` (2 GB) y ahí ya viven 3 contenedores, con la API
-   >    cargando embedder + reranker en RAM. Buildear la imagen de ingestion (torch,
-   >    sentence-transformers) compite con el servicio en vivo: swap, o el bot muerto
-   >    por OOM en plena consulta. Subir a `t3.medium` para eso sería pagar el doble
-   >    por un trabajo que el runner de GitHub hace gratis.
+   > 1. **RAM.** El EC2 es `t3.medium` (4 GB) y ahí ya viven 3 contenedores, con la API
+   >    cargando embedder + reranker en RAM (techo de 2.5 GB solo para ella). Buildear la
+   >    imagen de ingestion (torch, sentence-transformers) compite con el servicio en vivo:
+   >    swap, o un contenedor muerto por OOM en plena consulta. Agrandar la caja para eso
+   >    sería pagar por un trabajo que el runner de GitHub hace gratis.
    > 2. **Superficie de credenciales.** Buildear en el EC2 exige el código fuente en la
    >    máquina → `git clone` → un token o deploy key **guardado en el server**. Eso es
    >    justo lo que se evita al elegir **ECR sobre GHCR**: el EC2 autentica con su
@@ -366,13 +367,13 @@ Ingesta y servicio **deben** usar versiones idénticas, o el índice no se podr�
 
 | Recurso | Costo aprox. |
 |---|---|
-| 1 × EC2 t3.small (always-on) | ~$15/mes (t3.medium ~$30 si la RAM lo exige) |
-| Ingesta (contenedor `--rm` en el mismo EC2) | $0 extra (reusa la caja que ya existe) |
+| 1 × EC2 t3.medium (always-on) | ~$30/mes (hasta el 31/08 fue un t3.small, ~$15, pero con 2 GB el OOM mataba la api) |
+| Ingesta (contenedor `--rm` en el runner de GitHub) | $0 (el repo es público) |
 | Build en GitHub Actions | $0 (free tier) |
 | S3 + ECR | centavos |
 | NAT Gateway | **$0** (se evita: subred pública egress-only) |
 
-**Total realista: ~$15–30/mes** para todo el sistema sirviendo a ~20 usuarios activos.
+**Total realista: ~$30–35/mes** para todo el sistema sirviendo a ~20 usuarios activos.
 
 ---
 
@@ -383,8 +384,8 @@ graph TD
     classDef storage fill:#fff9c4,stroke:#fbc02d,stroke-width:2px;
     classDef gate fill:#ffebee,stroke:#c62828,stroke-width:2px;
 
-    Source["S3: knowledge_base / models"] --> Trigger["ingest.yml (manual) → Ansible por SSM"]
-    Trigger --> Runner["EC2: docker run --rm ingestion"]
+    Source["S3: knowledge_base / models"] --> Trigger["ingest.yml (tras build-ingest, o a mano)"]
+    Trigger --> Runner["runner de GHA: docker run --rm ingestion"]
 
     subgraph Procesamiento
         Runner --> B["Vectorización: bge-base"]
@@ -396,7 +397,7 @@ graph TD
     Gate -- Falla --> Stop(("Abortar subida"))
     Gate -- Pasa --> Pack["Empaquetar: chroma_storage.tar.gz"]
 
-    Pack --> Target[("S3: anybuddy-artifacts/vector_db/")]
+    Pack --> Target[("S3: bucket de artefactos, vector_db/")]
 
     %% Aplicar estilos
     class Runner,B,C,Pack process;

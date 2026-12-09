@@ -10,26 +10,19 @@ variable "project" {
   default     = "anybuddy"
 }
 
-variable "artifacts_bucket" {
-  description = "Bucket S3 con los artefactos (knowledge_base/, models/) y el output (vector_db/)."
-  type        = string
-  default     = "anybuddy-artifacts"
-}
-
 variable "github_repo" {
-  description = "owner/repo de GitHub autorizado a asumir el rol de build vía OIDC."
+  description = "owner/repo de GitHub autorizado a asumir el rol del servicio vía OIDC. Lo pasa setup/ desde GITHUB_REPO de .env."
   type        = string
-  default     = "kevin-ja/anybuddy"
 }
 
 variable "tfstate_key" {
-  description = "Key del tfstate dentro de artifacts_bucket. TIENE que coincidir con el backend de providers.tf: el backend no admite variables, así que este valor se repite a mano. Lo usa el rol de GitHub Actions para leer los outputs (instance_id, URL de ECR) en vez de guardarlos como secrets."
+  description = "Key del estado de este stack en el bucket del tfstate. Tiene que coincidir con la de backend.hcl y con TFSTATE_KEY de los workflows de deploy, que leen de ahí el instance_id."
   type        = string
-  default     = "tfstate/anybuddy.tfstate"
+  default     = "tfstate/serve.tfstate"
 }
 
 variable "ssm_transfer_prefix" {
-  description = "Prefijo S3 que el conector aws_ssm de Ansible usa de buzón para copiar ficheros al EC2. La sesión SSM es una terminal, no un canal de archivos: Ansible sube el fichero a S3 y la instancia lo baja. El valor NO se elige: el conector arma la key como <instance_id>/<ruta_remota> y no admite configurarlo, así que el comodín i-* es el único patrón que matchea."
+  description = "Prefijo S3 que el conector aws_ssm de Ansible usa de buzón para copiar ficheros al EC2. El conector arma la key como <instance_id>/<ruta_remota> y no admite configurarlo, así que el comodín i-* es el único patrón que matchea."
   type        = string
   default     = "i-*"
 }
@@ -52,9 +45,9 @@ variable "ami_id" {
 }
 
 variable "instance_type" {
-  description = "Tipo de EC2 que corre ingesta + servicios (compose)."
+  description = "Tipo de EC2 que corre los servicios (compose: vector-db, api y bot). La ingesta corre en el runner de GitHub."
   type        = string
-  default     = "t3.small"
+  default     = "t3.medium"
 }
 
 variable "root_volume_gb" {

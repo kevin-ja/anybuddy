@@ -1,12 +1,15 @@
-# Ingestion pipeline storage
-pipelines/ingestion/chroma_storage/
-pipelines/ingestion/knowledge_base/
+# Ingestion pipeline: ver pipelines/ingestion/.gitignore
 
 # Environment files (anywhere in the tree)
 .env
 **/.env
 .env.prod
 **/.env.prod
+# El .env de desarrollo de antes del setup, con claves viejas
+.env.old
+**/.env.old
+.env.prod.old
+**/.env.prod.old
 # AWS credentials for local Terraform/CLI (never commit)
 .env.aws
 **/.env.aws
@@ -47,3 +50,10 @@ __pycache__/
 .venv/
 venv/
 tests/performance/locustest/
+
+# Los escribe setup/ (paso 03): dicen dónde está el bucket del estado de ESTA cuenta.
+infra/terraform/*/backend.hcl
+infra/terraform/bootstrap/backend.tf
+
+# Salidas del setup: registros y la política con la cuenta ya puesta
+setup/logs/

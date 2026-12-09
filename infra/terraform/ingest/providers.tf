@@ -1,8 +1,8 @@
 # -- QUE VERSION USAR --
-# Para correr este script necesitas tener instalado Terraform versión 1.6 o 
+# Para correr este script necesitas tener instalado Terraform versión 1.10 o 
 # superior, y necesitas bajarte el 'traductor' oficial de AWS (versión 5.x)
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.10"
 
   required_providers {
     aws = {
@@ -12,19 +12,16 @@ terraform {
   }
 
   # -- DONDE GUARDAR LA MEMORIA --
-  # No guardes la MEMORIA en mi disco duro. Súbela a internet, específicamente a
-  # este baúl (bucket S3) de AWS llamado anybuddy-artifacts.
+  # No guardes la MEMORIA en mi disco duro. Súbela a internet, específicamente al
+  # baúl (bucket S3) que crea bootstrap/. Sus datos están en backend.hcl, que
+  # escribe ese mismo bootstrap: terraform init -backend-config=backend.hcl
 
   # MEMORIA = Es la "memoria" de Terraform. Cuando creas el servidor, Terraform 
   # genera un archivo oculto donde anota exactamente qué creó y cómo se llama en 
   # la vida real. Así, si mañana cambias el código para añadir un segundo servidor, 
   # Terraform mira su "memoria", se da cuenta de que el primero ya existe y 
   # solo crea el segundo, en lugar de duplicarlo todo
-  backend "s3" {
-    bucket = "anybuddy-artifacts"
-    key    = "tfstate/anybuddy.tfstate"
-    region = "us-east-2"
-  }
+  backend "s3" {}
 }
 
 # -- QUE PROVIDER USAR --
