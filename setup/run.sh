@@ -5,6 +5,7 @@
 #   bash setup/run.sh check  ingest|serve   solo lee: qué está listo y qué falta
 #   bash setup/run.sh test   ingest         prueba el sistema de punta a punta (sin .env, solo la parte local)
 #   bash setup/run.sh run    ingest         lanza la ingesta en GitHub y espera a que termine
+#   bash setup/run.sh status serve          contenedores y memoria del EC2, por SSM
 #
 # Los datos salen de .env (configuración, ver .env.example) y .env.prod (secretos, ver .env.prod.example).
 # Compatible con bash 3.2, el que trae macOS (por eso sin `set -u`).
@@ -24,7 +25,7 @@ usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' 
 step_title() { sed -n 's/^# Paso: //p' "$1" | head -n 1; }
 
 # --- inicio ---------------------------------------------------------------------
-case "$SETUP_MODE" in create|check|test|run) ;; *) usage; exit 2 ;; esac
+case "$SETUP_MODE" in create|check|test|run|status) ;; *) usage; exit 2 ;; esac
 case "$SYSTEM" in ingest|serve) ;; *) usage; exit 2 ;; esac
 [ $# -eq 2 ] || { usage; exit 2; }
 
@@ -36,7 +37,10 @@ CREATE_COMMAND="make $SYSTEM-create"
 case " create check $MODES " in *" $SETUP_MODE "*) ;; *) die "$NAME no tiene $SETUP_MODE todavía." ;; esac
 
 if [ "$(id -u)" -eq 0 ]; then die "Córrelo sin sudo: tus sesiones de AWS y GitHub están en tu usuario."; fi
-if [ "$SETUP_MODE" != "check" ] && [ "$SETUP_MODE" != "test" ] && [ ! -t 0 ]; then die "Córrelo en una terminal interactiva: puede necesitar preguntarte algo."; fi
+# create y run pueden preguntar algo; check, test y status solo leen o prueban (corren también en CI).
+case "$SETUP_MODE" in
+  create|run) [ -t 0 ] || die "Córrelo en una terminal interactiva: puede necesitar preguntarte algo." ;;
+esac
 
 # --- .env y .env.prod: lo primero, antes de tocar nada -------------------------
 need_file() {
@@ -74,7 +78,7 @@ if [ "$SETUP_MODE" = "create" ]; then
   unset $ENV_PROD_KEYS   # los secretos los vuelve a leer solo el paso 05
 fi
 
-case "$SETUP_MODE" in test|run) STEPS="$SYSTEM/$SETUP_MODE" ;; esac
+case "$SETUP_MODE" in test|run|status) STEPS="$SYSTEM/$SETUP_MODE" ;; esac
 STEPS_FOUND=()
 for step in $STEPS; do
   [ -f "$ROOT/setup/$step.sh" ] || die "Falta setup/$step.sh."

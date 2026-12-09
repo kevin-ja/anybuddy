@@ -48,3 +48,23 @@ render_policy() {
   mkdir -p "$POLICIES_DIR" || return 1
   sed -e "s/ACCOUNT_ID/$AWS_ACCOUNT_ID/g" -e "s/REGION/$REGION/g" "$POLICY_FILE" > "$RENDERED_POLICY"
 }
+
+# ecr_image_for <repo> <sha> -> 0 si ECR tiene una imagen de ese commit o de uno posterior de main (la deja en
+# OUT_TAG), 1 si no, 2 si el repo todavía no existe. build-app y build-ingest etiquetan cada imagen con su commit.
+OUT_TAG=""
+ecr_image_for() {
+  local tag
+  OUT_TAG=""
+  if ! spin "Leyendo las imágenes de $1" aws ecr list-images --repository-name "$1" --filter tagStatus=TAGGED \
+    --query 'imageIds[].imageTag' --output text; then
+    grep -q RepositoryNotFoundException "$LOG" && return 2
+    show_log; die "No se pudo leer el repo $1 de ECR."
+  fi
+  tr '\t' '\n' < "$LOG" > "$WORK/tags"
+  while IFS= read -r tag; do
+    case "$tag" in *[!0-9a-f]*|'') continue ;; esac
+    [ "${#tag}" -eq 40 ] || continue
+    if git -C "$ROOT" merge-base --is-ancestor "$2" "$tag" 2>/dev/null; then OUT_TAG="$tag"; return 0; fi
+  done < "$WORK/tags"
+  return 1
+}
