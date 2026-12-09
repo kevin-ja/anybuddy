@@ -1,10 +1,8 @@
 """
 Publica el OUTPUT de la Ingestion (el SINK).
 
-Mientras sources.py resuelve los INPUTS, este modulo publica el resultado. La vector DB SIEMPRE se construye en local (chroma_storage/); lo que
-cambia segun el entorno es que se hace con ella despues:
-- local      -> nada: la DB queda en disco, lista para iterar.
-- production -> se comprime a .tar.gz y se publica en S3.
+Mientras sources.py resuelve los INPUTS, este modulo publica el resultado: la vector DB se construye en disco
+(chroma_storage/), se comprime a .tar.gz y se publica en S3.
 
 ingest.py no sabe de boto3 ni de tar.gz: solo llama a publish_outputs() y toda
 la logica de infraestructura vive aqui.
@@ -16,25 +14,13 @@ from src.config import Settings
 from src.utils import compress_dir
 
 
-def publish_outputs(settings: Settings) -> str | None:
-    """
-    Publica el output segun el entorno. En production comprime la vector DB y la
-    sube a S3, devolviendo la URI s3://. En local no sube nada (devuelve None):
-    la DB ya quedo en disco.
-    """
+def publish_outputs(settings: Settings) -> str:
+    """Comprime la vector DB, la sube a S3 y devuelve la URI s3://."""
     if not settings.vector_db_path.exists():
         raise SystemExit(f"❌ no existe la vector DB en {settings.vector_db_path}")
 
-    # local: la DB ya quedo en chroma_storage/. No se sube nada.
-    if settings.is_local:
-        print(f"📁 output local listo en {settings.vector_db_path} (no se sube a S3)")
-        return None
-
-    # production: comprimir y publicar en S3.
     if not settings.vector_db_s3_bucket or not settings.aws_region:
-        raise SystemExit(
-            "❌ APP_ENV=production requiere VECTOR_DB_S3_BUCKET y AWS_REGION"
-        )
+        raise SystemExit("❌ faltan VECTOR_DB_S3_BUCKET y AWS_REGION")
 
     name = settings.vector_db_path.name  # p.ej. "chroma_storage"
     tar_path = settings.vector_db_path.parent / f"{name}.tar.gz"

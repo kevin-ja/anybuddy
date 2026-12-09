@@ -1,18 +1,7 @@
-# Ingestion pipeline: ver pipelines/ingestion/.gitignore
-
-# Environment files (anywhere in the tree)
-.env
-**/.env
-.env.prod
-**/.env.prod
-# El .env de desarrollo de antes del setup, con claves viejas
-.env.old
-**/.env.old
-.env.prod.old
-**/.env.prod.old
-# AWS credentials for local Terraform/CLI (never commit)
-.env.aws
-**/.env.aws
+# Archivos de entorno: tienen secretos. Solo se versiona la plantilla.
+.env*
+**/.env*
+!.env.example
 
 # macOS
 .DS_Store

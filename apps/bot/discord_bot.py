@@ -55,7 +55,7 @@ async def on_message(message: discord.Message):
     # La lista es de NOMBRES, no de ids. Renombrar el canal en Discord deja al
     # bot mudo sin tocar nada del deploy: sigue online, lee los mensajes y los
     # descarta aca. Los ids no cambian nunca, pero se eligio el nombre porque
-    # ALLOWED_CHANNELS lo escribe una persona en el .env.prod.
+    # ALLOWED_CHANNELS lo escribe una persona en el .env.
     if message.channel.name not in ALLOWED_CHANNELS:
         return
 

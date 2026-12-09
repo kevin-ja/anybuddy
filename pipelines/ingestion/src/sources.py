@@ -3,8 +3,7 @@ Resuelve los INPUTS de la ingesta y los deja listos en disco:
 - faqs.txt: versionado en el repo, viaja dentro de la imagen.
 - modelo de embedding: se baja del GitHub Release fijado en model_loader.
 
-Los dos son iguales en local y en production. El OUTPUT (la vector DB) no vive
-aqui: lo publica sinks.py.
+El OUTPUT (la vector DB) no vive aqui: lo publica sinks.py.
 """
 
 from dataclasses import dataclass

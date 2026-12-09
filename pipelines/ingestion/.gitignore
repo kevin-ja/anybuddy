@@ -1,9 +1,0 @@
-# Artefactos locales de dev. El faqs.txt (knowledge_base/) SI se versiona.
-
-# Cache del modelo de embedding (se baja del GitHub Release)
-models/
-# OUTPUT: vector db (en production se publica en S3)
-chroma_storage/
-
-# secretos
-.env

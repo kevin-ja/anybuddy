@@ -1,10 +1,11 @@
-# Lee y valida .env (configuración del setup) y .env.prod (secretos de los contenedores). Los archivos no se ejecutan:
-# se leen línea por línea y solo se aceptan claves conocidas. Compatible con bash 3.2.
+# Lee y valida .env: la configuración del setup y los tres secretos que sube a GitHub. No se ejecuta: se lee línea
+# por línea y solo se aceptan claves conocidas. Compatible con bash 3.2.
 
-ENV_KEYS="AWS_SSO_START_URL AWS_SSO_REGION AWS_ACCOUNT_ID AWS_ROLE_NAME AWS_PROFILE AWS_REGION GITHUB_REPO"
-ENV_PROD_KEYS="OPENAI_API_KEY DISCORD_BOT_TOKEN ALLOWED_CHANNELS"
-# Las que antes iban en .env.prod y ahora arma setup/ (05_github.sh): se avisa para que se borren.
-ENV_PROD_BUILT="APP_ENV AWS_REGION VECTOR_DB_S3_BUCKET VECTOR_DB_S3_PREFIX S3_INDEX_URI CHROMA_HOST CHROMA_PORT
+CONFIG_KEYS="AWS_SSO_START_URL AWS_SSO_REGION AWS_ACCOUNT_ID AWS_ROLE_NAME AWS_PROFILE AWS_REGION GITHUB_REPO"
+SECRET_KEYS="OPENAI_API_KEY DISCORD_BOT_TOKEN ALLOWED_CHANNELS"
+ENV_KEYS="$CONFIG_KEYS $SECRET_KEYS"
+# No van en .env: las arma setup/ (05_github.sh).
+ENV_PROD_BUILT="AWS_REGION VECTOR_DB_S3_BUCKET VECTOR_DB_S3_PREFIX S3_INDEX_URI CHROMA_HOST CHROMA_PORT
 CHROMA_COLLECTION_NAME MODELS_CACHE_DIR FASTAPI_URL"
 ENV_PROBLEMS=()
 
@@ -28,11 +29,10 @@ env_valid() {
 
 env_problem() { ENV_PROBLEMS+=("$(printf '%-24s %s' "$1" "$2")"); }
 
-# env_read <archivo> <claves aceptadas> <modo> <obligatorias…> -> exporta las claves. Deja los problemas en
-# ENV_PROBLEMS. modo "setup": rechaza credenciales. modo "prod": avisa de las que arma setup/.
-env_read() {
-  local file="$1" keys="$2" mode="$3" line key value reason n=0 seen=" "
-  shift 3
+# env_load <archivo> <obligatorias…> -> exporta las claves. Deja todos los problemas en ENV_PROBLEMS.
+env_load() {
+  local file="$1" keys="$ENV_KEYS" line key value reason n=0 seen=" "
+  shift
   ENV_PROBLEMS=()
   # Manda el archivo: lo que hubiera en la terminal no cuenta.
   for key in $keys; do unset "$key"; done
@@ -43,18 +43,17 @@ env_read() {
     case "$line" in ''|'#'*) continue ;; esac
     key="$(printf '%s\n' "$line" | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=.*$/\1/p')"
     if [ -z "$key" ]; then env_problem "línea $n" "debe tener la forma CLAVE=valor"; continue; fi
-    if [ "$mode" = "setup" ] &&
-       env_matches "$key" '^(AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)|.*(PASSWORD|SECRET|TOKEN|PRIVATE_KEY).*)$'; then
-      env_problem "$key" "es una credencial: bórrala de .env (a AWS se entra por SSO; los secretos van en .env.prod)"
+    if env_matches "$key" '^AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN)$'; then
+      env_problem "$key" "es una credencial de AWS: bórrala (a AWS se entra por SSO, en el navegador)"
       continue
     fi
     case " $(printf '%s' "$keys" | tr '\n' ' ') " in
       *" $key "*) ;;
       *)
-        if [ "$mode" = "prod" ] && case " $(printf '%s' "$ENV_PROD_BUILT" | tr '\n' ' ') " in *" $key "*) true ;; *) false ;; esac; then
-          env_problem "$key" "ya no va en .env.prod: la arma setup/. Bórrala"
+        if case " $(printf '%s' "$ENV_PROD_BUILT" | tr '\n' ' ') " in *" $key "*) true ;; *) false ;; esac; then
+          env_problem "$key" "no va en .env: la arma setup/. Bórrala"
         else
-          env_problem "$key" "no se reconoce (ver $(basename "$file").example)"
+          env_problem "$key" "no se reconoce (ver .env.example)"
         fi
         continue ;;
     esac
@@ -67,7 +66,7 @@ env_read() {
     export "${key?}"
     case "$value" in
       ''|*'<'*'>'*) ;;
-      # El motivo nunca incluye el valor: en .env.prod son secretos.
+      # El motivo nunca incluye el valor: algunos son secretos.
       *) reason="$(env_valid "$key" "$value")" || env_problem "$key" "$reason" ;;
     esac
   done < "$file"
@@ -77,10 +76,3 @@ env_read() {
   done
   [ ${#ENV_PROBLEMS[@]} -eq 0 ]
 }
-
-# env_load <archivo> <obligatorias…>: .env, la configuración del setup.
-env_load() { local file="$1"; shift; env_read "$file" "$ENV_KEYS" setup "$@"; }
-
-# env_prod_load <archivo>: .env.prod, los tres secretos. Todos obligatorios.
-# shellcheck disable=SC2086
-env_prod_load() { env_read "$1" "$ENV_PROD_KEYS" prod $ENV_PROD_KEYS; }

@@ -128,8 +128,7 @@ def run_ingestion():
     )
 
     # Los ids son chunk_0..N y esto es add(), no upsert: sale bien solo si
-    # chroma_storage arranca vacío. En el runner siempre; en local, run_local.sh
-    # monta una carpeta del host que sobrevive entre corridas: vaciarla antes.
+    # chroma_storage arranca vacío, y en el runner de GitHub siempre arranca así.
     ids = [f"chunk_{i}" for i in range(len(chunks))]
     collection.add(ids=ids, embeddings=embeddings, documents=chunks)
 

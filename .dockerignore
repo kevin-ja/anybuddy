@@ -19,8 +19,3 @@
 **/.pytest_cache
 **/.venv
 **/venv
-
-# --- Salidas y caches locales del pipeline ---
-# El faqs.txt (knowledge_base/) SI entra: viaja dentro de la imagen de ingesta.
-pipelines/ingestion/models
-**/chroma_storage

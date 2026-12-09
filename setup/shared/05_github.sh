@@ -1,8 +1,8 @@
 # Paso: Variables y secretos de GitHub
 #
 # Lo que leen los workflows: TFSTATE_BUCKET, el rol del sistema (AWS_ROLE_ARN_INGEST o _SERVE) y el secreto ENV_PROD,
-# que junta los tres secretos de .env.prod con los valores que arma setup/. GitHub no deja leer un secreto: se guarda
-# el hash de lo que se subió en setup/logs/ y se vuelve a subir si .env.prod cambió.
+# que junta los tres secretos de .env con los valores que arma setup/. GitHub no deja leer un secreto: se guarda el
+# hash de lo que se subió en setup/logs/ y se vuelve a subir si los secretos cambiaron.
 . "$(dirname "${BASH_SOURCE[0]}")/../common/step.sh"
 
 HASH_FILE="$ROOT/setup/logs/env-prod.sha256"
@@ -11,7 +11,6 @@ ROLE_ARN="arn:aws:iam::$AWS_ACCOUNT_ID:role/$PROJECT-gha-$STACK"
 # Lo que no es secreto sale de la cuenta y de valores fijos: igual sin importar qué sistema se creó primero.
 build_env_prod() {
   cat <<EOF
-APP_ENV=production
 AWS_REGION=$REGION
 VECTOR_DB_S3_BUCKET=$ARTIFACTS_BUCKET
 VECTOR_DB_S3_PREFIX=vector_db
@@ -42,9 +41,9 @@ review() {
     else todo "$name: falta"; VARS_PENDING+=("$entry"); fi
   done
 
-  if [ ! -f "$ROOT/.env.prod" ]; then todo "ENV_PROD: falta .env.prod (cp .env.prod.example .env.prod)"; DO_SECRET=1; return; fi
-  if ! env_prod_load "$ROOT/.env.prod"; then
-    todo "ENV_PROD: .env.prod incompleto o con errores"
+  # shellcheck disable=SC2086
+  if ! env_load "$ROOT/.env" $SECRET_KEYS; then
+    todo "ENV_PROD: faltan secretos en .env"
     for problem in "${ENV_PROBLEMS[@]}"; do echo "      $problem" >&2; done
     DO_SECRET=1; return
   fi
@@ -53,7 +52,7 @@ review() {
     || { stop_if_offline; show_log; die "No se pudieron leer los secretos."; }
   if ! grep -qxF ENV_PROD "$LOG"; then todo "ENV_PROD: falta"; DO_SECRET=1
   elif [ "$(cat "$HASH_FILE" 2>/dev/null)" != "$(sha256_of "$WORK/env_prod")" ]; then
-    todo "ENV_PROD: no se sabe si está al día (cambió .env.prod, o se subió desde otra máquina)"; DO_SECRET=1
+    todo "ENV_PROD: no se sabe si está al día (cambiaron los secretos de .env, o se subió desde otra máquina)"; DO_SECRET=1
   else ok "ENV_PROD"; fi
 }
 
@@ -64,7 +63,7 @@ apply() {
       || die "GitHub no aceptó ${entry%%=*}."
   done
   if [ "$DO_SECRET" -eq 1 ]; then
-    [ -s "$WORK/env_prod" ] || die "Corrige .env.prod (arriba) y vuelve a correr $SETUP_COMMAND"
+    [ -s "$WORK/env_prod" ] || die "Completa los secretos de .env (arriba) y vuelve a correr $SETUP_COMMAND"
     # Por stdin: como argumento quedaría a la vista en la lista de procesos.
     gh secret set ENV_PROD -R "$REPO" < "$WORK/env_prod" >/dev/null 2>"$LOG" || { show_log; die "GitHub no aceptó ENV_PROD."; }
     ( umask 077 && sha256_of "$WORK/env_prod" > "$HASH_FILE" ) || die "No se pudo guardar el hash de ENV_PROD."

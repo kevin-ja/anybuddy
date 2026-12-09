@@ -70,7 +70,7 @@ run_task() {
   trap cleanup EXIT
   trap 'exit 130' INT TERM
   use_path
-  if [ "$HAVE_ENV" = "1" ]; then use_profile; fi
+  use_profile
   TODO=()
   body
   if [ ${#TODO[@]} -gt 0 ]; then die "${#TODO[@]} comprobaciones fallaron (ver arriba)."; fi

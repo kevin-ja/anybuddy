@@ -8,8 +8,8 @@ set -euo pipefail
 # (ej. s3://anybuddy-artifacts/vector_db/chroma_storage.tar.gz)
 : "${S3_INDEX_URI:?Define S3_INDEX_URI (p.ej. s3://anybuddy-artifacts/vector_db/chroma_storage.tar.gz)}"
 
-# SINK: CHROMA_DATA_PATH: ruta en el host que se monta como /data de Chroma 
-# (local: pipelines/ingestion/chroma_storage; prod: /data/chroma_storage en la EBS).
+# SINK: CHROMA_DATA_PATH: ruta en el host que se monta como /data de Chroma
+# (/data/chroma_storage, en la EBS).
 : "${CHROMA_DATA_PATH:=/data/chroma_storage}"
 # Crea un archivo temporal donde descargará el .tar.gz.
 TMP_TAR="$(mktemp /tmp/chroma-index.XXXXXX.tar.gz)"

@@ -82,12 +82,8 @@ sequenceDiagram
 
     rect rgb(245,240,255)
     Note over PI,AB: Publicación (sinks.py)
-    alt APP_ENV=production
-        PI->>PI: comprime chroma_storage/ en chroma_storage.tar.gz
-        PI->>AB: sube chroma_storage.tar.gz (reemplaza el anterior)
-    else APP_ENV=local
-        Note over PI: no sube nada, la base queda en disco
-    end
+    PI->>PI: comprime chroma_storage/ en chroma_storage.tar.gz
+    PI->>AB: sube chroma_storage.tar.gz (reemplaza el anterior)
     end
 
     Note over AB: Después, deploy-db-vector.yml (servicio) la baja al EC2
@@ -116,7 +112,7 @@ y entrega el resultado a `sinks.py`. Solo `sinks.py` sabe de S3; `ingest.py`, no
 | Pieza | Tipo | Dónde vive |
 |---|---|---|
 | Orquestación | Código | `.github/workflows/build-ingest.yml` e `ingest.yml` |
-| Configuración (`APP_ENV`, bucket de salida, HNSW) | Código, leído de variables de entorno | `src/config.py` |
+| Configuración (bucket de salida, HNSW) | Código, leído de variables de entorno | `src/config.py` |
 | Conseguir los inputs | Código | `src/sources.py` |
 | Chunking, embeddings y armado de la base de datos vectorial | Código | `src/ingest.py` |
 | Comprimir y publicar | Código | `src/sinks.py`, `src/utils.py` |
@@ -140,8 +136,8 @@ y entrega el resultado a `sinks.py`. Solo `sinks.py` sabe de S3; `ingest.py`, no
 ### 4.2. ingest.py (contenedor en el runner)
 
 1. **Inputs** (`sources.py`): baja el modelo de embedding del GitHub Release con `model_loader` y comprueba su sha256. Si
-   ya está en `MODEL_CACHE_DIR`, no lo vuelve a bajar. El `faqs.txt` se lee del disco, igual en local y en production:
-   viene del repo. Si no está, se detiene con un mensaje claro.
+   ya está en `MODEL_CACHE_DIR`, no lo vuelve a bajar. El `faqs.txt` se lee del disco:
+   viene del repo, dentro de la imagen. Si no está, se detiene con un mensaje claro.
 2. **Lectura:** carga el `faqs.txt` entero como texto.
 3. **Chunking** (partir el texto): lo divide en fragmentos de hasta 500 caracteres sin cortar palabras. Prueba en orden
    párrafos, líneas, oraciones y palabras; solo si nada sirve, corta por caracteres. Cada fragmento arrastra los últimos
@@ -151,6 +147,6 @@ y entrega el resultado a `sinks.py`. Solo `sinks.py` sabe de S3; `ingest.py`, no
 5. **Base de datos vectorial:** crea la colección `CHROMA_COLLECTION_NAME` (por defecto `reglamento_anyone_ai`) en `/data/chroma_storage`,
    con similitud coseno y los parámetros HNSW de `config.py`, y agrega cada fragmento con su vector y un id `chunk_<n>`.
    Usa `add()` y no `upsert()`: funciona porque la carpeta arranca vacía.
-6. **Publicación** (`sinks.py`): en `production` comprime la carpeta como `chroma_storage.tar.gz`, con `chroma_storage/`
+6. **Publicación** (`sinks.py`): comprime la carpeta como `chroma_storage.tar.gz`, con `chroma_storage/`
    como carpeta raíz, y la sube a `s3://<VECTOR_DB_S3_BUCKET>/<VECTOR_DB_S3_PREFIX>/`. Sin `VECTOR_DB_S3_BUCKET` se
-   detiene. En `local` no sube nada: la base de datos vectorial queda en disco.
+   detiene.
